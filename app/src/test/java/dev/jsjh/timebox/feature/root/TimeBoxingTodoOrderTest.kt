@@ -20,6 +20,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -243,9 +244,12 @@ class TimeBoxingTodoOrderTest {
         state.quickAddTask("N")
         waitFor { state.todayTodoTasks.size == 4 }
         gate.complete(Unit)
-        waitFor { state.calendarStatsRevision >= 2 }
+        val refreshJobs = coroutineContext[Job]!!.children.toList()
+        withTimeout(5_000) { refreshJobs.forEach { it.join() } }
         assertEquals(listOf("N", "A", "B", "C"), state.todayTodoTasks.map { it.title })
         assertEquals(state.todayTodoTasks.map { it.id }, store.read(today, "brainDump"))
+        assertTrue(state.selectedDateTasksLoaded)
+        assertEquals(listOf("A", "B", "C", "N"), state.selectedDateTasks.map { it.title }.sorted())
     }
 
     @Test fun failedQuickAddAndEditorSaveDoNotChangeOrderMetadata() = runBlocking {

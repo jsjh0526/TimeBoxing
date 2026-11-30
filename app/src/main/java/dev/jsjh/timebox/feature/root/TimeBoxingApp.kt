@@ -722,8 +722,8 @@ private fun MainApp(
     LaunchedEffect(appState.today, appState.todayTasks, reminderSettings) {
         ReminderScheduler.syncTasks(context, appState.today, appState.todayTasks, reminderSettings, appSettings.dayStartHour)
     }
-    LaunchedEffect(appState.selectedDate, appState.selectedDateTasks, reminderSettings) {
-        if (appState.selectedDate != appState.today) {
+    LaunchedEffect(appState.selectedDate, appState.selectedDateTasks, appState.selectedDateTasksLoaded, reminderSettings) {
+        if (appState.selectedDate != appState.today && appState.selectedDateTasksLoaded) {
             ReminderScheduler.syncTasks(context, appState.selectedDate, appState.selectedDateTasks, reminderSettings, appSettings.dayStartHour)
         }
     }

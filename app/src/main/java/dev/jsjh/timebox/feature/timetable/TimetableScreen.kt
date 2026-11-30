@@ -175,7 +175,9 @@ fun TimetableScreen(
     val unscheduled = tasks.filter { it.schedule == null }.sortedBy { it.isCompleted }
     val layouts = remember(scheduled) { buildLayouts(scheduled) }
     val scrollState = rememberScrollState()
-    val readOnly = !showCurrentTime
+    // Future plans can be edited; completion still belongs to the current app day.
+    val readOnly = date.isBefore(today)
+    val completionEnabled = date == today
     var trayExpanded by rememberSaveable(tutorialTargetRegistry) {
         mutableStateOf(tutorialTargetRegistry != null)
     }
@@ -359,6 +361,7 @@ fun TimetableScreen(
                     currentMinute = currentMinute,
                     showCurrentTime = showCurrentTime,
                     readOnly = readOnly,
+                    completionEnabled = completionEnabled,
                     scrollState = scrollState,
                     viewportHeightPx = viewportHeightPx,
                     viewportTopInRootPx = viewportTopInRootPx,
@@ -385,6 +388,7 @@ fun TimetableScreen(
                 onDragStart = { task, pointerYInRoot -> updateTrayDrag(task, pointerYInRoot) },
                 onDrag = { task, pointerYInRoot -> updateTrayDrag(task, pointerYInRoot) },
                 onDragEnd = { taskId -> finishTrayDrag(taskId) },
+                onDragCancel = { trayDragSession = null },
                 tutorialTargetRegistry = tutorialTargetRegistry
             )
         }
@@ -398,6 +402,7 @@ private fun TimetableGrid(
     currentMinute: Int,
     showCurrentTime: Boolean,
     readOnly: Boolean,
+    completionEnabled: Boolean,
     scrollState: ScrollState,
     viewportHeightPx: Float,
     viewportTopInRootPx: Float,
@@ -525,7 +530,8 @@ private fun TimetableGrid(
                             isOverlapping = block.columnCount > 1,
                             overlapCount = block.columnCount,
                             showNow = showCurrentTime && currentMinute in renderedSchedule.startMinute until renderedSchedule.endMinute,
-                            isDragging = session != null, readOnly = readOnly, width = width, viewportTopInRootPx = viewportTopInRootPx,
+                            isDragging = session != null, readOnly = readOnly,
+                            completionEnabled = completionEnabled, width = width, viewportTopInRootPx = viewportTopInRootPx,
                             onOpen = { onOpenTask(block.task.id) },
                             onToggleComplete = { onToggleComplete(block.task.id) },
                             onUnschedule = { onMoveToUnscheduled(block.task.id) },
@@ -535,7 +541,8 @@ private fun TimetableGrid(
                             },
                             onDragStart = { pointerY -> beginDrag(block.task.id, originalSchedule, pointerY) },
                             onDrag = { delta, pointerY -> accumulateDrag(block.task.id, delta, pointerY) },
-                            onDragEnd = { commitDrag(block.task.id) }
+                            onDragEnd = { commitDrag(block.task.id) },
+                            onDragCancel = { dragSession = null }
                         )
                     }
                 }
@@ -1017,9 +1024,11 @@ private fun CurrentLine(minute: Int, hourHeight: Dp, horizontalInset: Dp, horizo
 private fun ScheduledCard(
     task: DailyTask, schedule: ScheduleBlock, gestureSchedule: ScheduleBlock,
     isOverlapping: Boolean, overlapCount: Int, showNow: Boolean, isDragging: Boolean, readOnly: Boolean,
+    completionEnabled: Boolean,
     width: Dp, viewportTopInRootPx: Float,
     onOpen: () -> Unit, onToggleComplete: () -> Unit, onUnschedule: () -> Unit, onChangeDuration: (Int) -> Unit,
-    onDragStart: (Float) -> Unit, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit
+    onDragStart: (Float) -> Unit, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit
 ) {
     val context = LocalContext.current
     var cardTopInRootPx by remember(task.id, gestureSchedule.startMinute, gestureSchedule.endMinute) { mutableStateOf(0f) }
@@ -1070,7 +1079,7 @@ private fun ScheduledCard(
                 if (readOnly) Modifier else Modifier.pointerInput(task.id, gestureSchedule.startMinute, gestureSchedule.endMinute, viewportTopInRootPx) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { offset -> onDragStart(cardTopInRootPx + offset.y - viewportTopInRootPx) },
-                        onDragCancel = onDragEnd, onDragEnd = onDragEnd,
+                        onDragCancel = onDragCancel, onDragEnd = onDragEnd,
                         onDrag = { change, dragAmount -> change.consume(); onDrag(dragAmount.y, cardTopInRootPx + change.position.y - viewportTopInRootPx) }
                     )
                 }
@@ -1110,7 +1119,7 @@ private fun ScheduledCard(
                     if (showOverlapCheckbox) {
                         CompletionStub(
                             completed = task.isCompleted,
-                            enabled = !readOnly && !isDragging,
+                            enabled = completionEnabled && !isDragging,
                             onClick = onToggleComplete,
                             modifier = Modifier.align(Alignment.TopStart)
                         )
@@ -1162,7 +1171,7 @@ private fun ScheduledCard(
             cardH < 36.dp -> {
                 Row(modifier = Modifier.fillMaxSize().padding(start = 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (durationMinutes >= 30) {
-                        CompletionStub(completed = task.isCompleted, enabled = !readOnly && !isDragging, onClick = onToggleComplete)
+                        CompletionStub(completed = task.isCompleted, enabled = completionEnabled && !isDragging, onClick = onToggleComplete)
                     }
                     Text(text = task.title, modifier = Modifier.weight(1f), style = TextStyle(color = titleColor, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!hideTimeText) Text(text = timeText, style = TextStyle(color = detailColor, fontSize = 9.sp, lineHeight = 12.sp, fontFamily = FontFamily.Monospace), maxLines = 1)
@@ -1173,7 +1182,7 @@ private fun ScheduledCard(
             cardH < 60.dp && !prefersExpandedLayout -> {
                 Column(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        CompletionStub(completed = task.isCompleted, enabled = !readOnly && !isDragging, onClick = onToggleComplete)
+                        CompletionStub(completed = task.isCompleted, enabled = completionEnabled && !isDragging, onClick = onToggleComplete)
                         Spacer(Modifier.width(7.dp))
                         Text(text = task.title, modifier = Modifier.weight(1f), style = TextStyle(color = titleColor, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(8.dp))
@@ -1186,7 +1195,7 @@ private fun ScheduledCard(
             cardH < 70.dp && !prefersExpandedLayout -> {
                 Column(modifier = Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.SpaceBetween) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CompletionStub(completed = task.isCompleted, enabled = !readOnly && !isDragging, onClick = onToggleComplete)
+                        CompletionStub(completed = task.isCompleted, enabled = completionEnabled && !isDragging, onClick = onToggleComplete)
                         Text(text = task.title, modifier = Modifier.weight(1f), style = TextStyle(color = titleColor, fontSize = if (narrow) 12.sp else 13.sp, lineHeight = if (narrow) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         DurationChip(durationMinutes = durationMinutes, expanded = durationExpanded, readOnly = readOnly || isDragging, options = durationOptions, onExpandedChange = { durationExpanded = it }, onSelect = onChangeDuration, compact = true)
                         if (!readOnly) CloseIcon(Color.White.copy(alpha = 0.5f), onClick = onUnschedule)
@@ -1214,7 +1223,7 @@ private fun ScheduledCard(
                             .padding(bottom = if (showFullTimeRow) 18.dp else 0.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CompletionStub(completed = task.isCompleted, enabled = !readOnly && !isDragging, onClick = onToggleComplete)
+                            CompletionStub(completed = task.isCompleted, enabled = completionEnabled && !isDragging, onClick = onToggleComplete)
                             Spacer(Modifier.width(8.dp))
                             Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(text = task.title, modifier = Modifier.weight(1f, fill = false), style = TextStyle(color = titleColor, fontSize = if (narrow) 12.sp else 14.sp, lineHeight = if (narrow) 15.sp else 17.5.sp, fontWeight = FontWeight.SemiBold), maxLines = if (wrapTitle) 2 else 1, overflow = TextOverflow.Ellipsis, onTextLayout = { result ->
@@ -1324,6 +1333,7 @@ private fun CompletionStub(
 
     Box(
         modifier = modifier
+            .testTag("timetable_completion")
             .size(16.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(fillColor)
@@ -1346,6 +1356,7 @@ private fun BottomTray(
     tasks: List<DailyTask>, expanded: Boolean, readOnly: Boolean, maxExpandedHeight: Dp,
     modifier: Modifier = Modifier, onToggle: () -> Unit, onOpenTask: (String) -> Unit, onAddTask: () -> Unit,
     onDragStart: (DailyTask, Float) -> Unit, onDrag: (DailyTask, Float) -> Unit, onDragEnd: (String) -> Unit,
+    onDragCancel: () -> Unit,
     tutorialTargetRegistry: TutorialTargetRegistry?
 ) {
     val trayScroll = rememberScrollState()
@@ -1369,6 +1380,7 @@ private fun BottomTray(
                         val updatedOnDragStart by rememberUpdatedState(onDragStart)
                         val updatedOnDrag by rememberUpdatedState(onDrag)
                         val updatedOnDragEnd by rememberUpdatedState(onDragEnd)
+                        val updatedOnDragCancel by rememberUpdatedState(onDragCancel)
                         val completed = task.isCompleted
                         Row(
                             modifier = Modifier
@@ -1388,7 +1400,7 @@ private fun BottomTray(
                                     if (readOnly) Modifier else Modifier.pointerInput(task.id) {
                                         detectDragGesturesAfterLongPress(
                                             onDragStart = { offset -> updatedOnDragStart(task, updatedItemTop + offset.y) },
-                                            onDragCancel = { updatedOnDragEnd(task.id) },
+                                            onDragCancel = { updatedOnDragCancel() },
                                             onDragEnd    = { updatedOnDragEnd(task.id) },
                                             onDrag = { change, _ ->
                                                 change.consume()
@@ -1454,7 +1466,7 @@ private fun CircleArrow(direction: Int, onClick: () -> Unit) {
 
 @Composable
 private fun CloseIcon(color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(17.dp).clickable(onClick = onClick)) {
+    Canvas(modifier = modifier.testTag("timetable_unschedule").size(17.dp).clickable(onClick = onClick)) {
         val stroke = 1.4.dp.toPx()
         drawLine(color, Offset(size.width * 0.28f, size.height * 0.28f), Offset(size.width * 0.72f, size.height * 0.72f), stroke, StrokeCap.Round)
         drawLine(color, Offset(size.width * 0.72f, size.height * 0.28f), Offset(size.width * 0.28f, size.height * 0.72f), stroke, StrokeCap.Round)

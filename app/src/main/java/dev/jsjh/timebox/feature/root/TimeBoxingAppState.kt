@@ -42,6 +42,8 @@ import kotlinx.coroutines.ensureActive
 internal const val MaxConcurrentTimeBlocks = 5
 internal const val ScheduleLimitMessageToken = "schedule_limit"
 
+private data class SelectedDateTaskSnapshot(val date: LocalDate, val tasks: List<DailyTask>)
+
 @Stable
 class TimeBoxingAppState(
     private val repository: TaskRepository,
@@ -51,6 +53,7 @@ class TimeBoxingAppState(
 ) {
     private val sectionOrderByDate = mutableMapOf<LocalDate, MutableMap<String, MutableList<String>>>()
     private var todayRefreshGeneration = 0
+    private var selectedDateRefreshGeneration = 0
     private var todayDate by mutableStateOf(initialTodayDate)
     val today: LocalDate get() = todayDate
 
@@ -62,8 +65,11 @@ class TimeBoxingAppState(
         private set
     var todayTodoTasks by mutableStateOf<List<DailyTask>>(emptyList())
         private set
-    var selectedDateTasks by mutableStateOf<List<DailyTask>>(emptyList())
-        private set
+    private var selectedDateTaskSnapshot by mutableStateOf<SelectedDateTaskSnapshot?>(null)
+    val selectedDateTasksLoaded: Boolean
+        get() = selectedDateTaskSnapshot?.date == selectedDate
+    val selectedDateTasks: List<DailyTask>
+        get() = selectedDateTaskSnapshot?.takeIf { it.date == selectedDate }?.tasks.orEmpty()
     var calendarStatsRevision by mutableStateOf(0)
         private set
     var editorDraft by mutableStateOf<TaskEditorDraft?>(null)
@@ -210,6 +216,7 @@ class TimeBoxingAppState(
     fun moveToUnscheduled(taskId: String, date: LocalDate = selectedDate) {
         scope.launch {
             repository.setSchedule(date, taskId, null)
+            reminderScheduleRevision++
             TimeBoxAnalytics.timeboxRemoved()
             refreshAllNow()
         }
@@ -232,6 +239,7 @@ class TimeBoxingAppState(
         }
         scope.launch {
             repository.setSchedule(date, taskId, schedule)
+            reminderScheduleRevision++
             TimeBoxAnalytics.timeboxScheduled(
                 source = "timetable_drag",
                 durationMinutes = schedule.endMinute - schedule.startMinute
@@ -400,6 +408,7 @@ class TimeBoxingAppState(
                     schedule = schedule
                 )
             )
+            reminderScheduleRevision++
             if (isNewTask) {
                 placeNewTaskFirst(savedTask)
                 if (createdFromTodo && draft.date == today) resetBrainDumpTagFilter()
@@ -446,6 +455,7 @@ class TimeBoxingAppState(
         dismissEditor()
         scope.launch {
             repository.deleteTask(draft.date, taskId)
+            reminderScheduleRevision++
             refreshAllNow()
         }
     }
@@ -472,7 +482,11 @@ class TimeBoxingAppState(
     }
 
     private suspend fun refreshSelectedDate() {
-        selectedDateTasks = repository.getTasks(selectedDate)
+        val date = selectedDate
+        val generation = ++selectedDateRefreshGeneration
+        val tasks = repository.getTasks(date)
+        if (date != selectedDate || generation != selectedDateRefreshGeneration) return
+        selectedDateTaskSnapshot = SelectedDateTaskSnapshot(date, tasks.toList())
         calendarStatsRevision++
     }
 
@@ -496,8 +510,8 @@ class TimeBoxingAppState(
         schedule: ScheduleBlock
     ): Boolean? {
         val tasks = when (date) {
+            selectedDate -> if (selectedDateTasksLoaded) selectedDateTasks else return null
             today -> todayTasks
-            selectedDate -> selectedDateTasks
             else -> return null
         }
         return !exceedsMaxConcurrentTimeBlocks(tasks, replacingTaskId, schedule)

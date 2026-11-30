@@ -16,6 +16,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,12 +38,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.jsjh.timebox.R
 import dev.jsjh.timebox.domain.model.DailyTask
+import dev.jsjh.timebox.domain.model.ScheduleBlock
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -129,6 +135,188 @@ class TimetableCalendarTest {
             assertEquals(LocalDate.of(2026, 10, 8), addedDate)
             assertEquals(addedDate, selectedDate)
         }
+    }
+
+    @Test
+    fun futureUnscheduledTaskCanBeOpenedAndDraggedIntoTimeline() {
+        val future = today.plusDays(1)
+        val task = trayTask("future-unscheduled").copy(date = future)
+        var openedId: String? = null
+        var placed: Pair<String, ScheduleBlock>? = null
+        setScreen(
+            date = future,
+            tasks = { listOf(task) },
+            onOpen = { openedId = it },
+            onSchedule = { id, schedule -> placed = id to schedule }
+        )
+
+        compose.onNodeWithText(context.getString(R.string.calendar_readonly)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.timetable_unscheduled)).performClick()
+        compose.onNodeWithText(task.title).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(task.id, openedId) }
+
+        dragTrayTask(task.title)
+        compose.runOnIdle {
+            assertEquals(task.id, placed?.first)
+            val schedule = requireNotNull(placed).second
+            assertEquals(60, schedule.endMinute - schedule.startMinute)
+            assertEquals(0, schedule.startMinute % 15)
+            assertTrue(schedule.startMinute in 0..(24 * 60 - 60))
+        }
+    }
+
+    @Test
+    fun futureScheduledTaskCanBeOpenedForEditing() {
+        val future = today.plusDays(1)
+        val task = trayTask("future-scheduled").copy(
+            date = future,
+            schedule = ScheduleBlock(14 * 60, 15 * 60)
+        )
+        var openedId: String? = null
+        var completedId: String? = null
+        setScreen(
+            date = future, tasks = { listOf(task) }, onOpen = { openedId = it },
+            onComplete = { completedId = it }
+        )
+
+        compose.onNodeWithTag("timetable_completion").performScrollTo().assertIsNotEnabled()
+            .performTouchInput { click() }
+        compose.runOnIdle { assertNull(completedId) }
+
+        compose.onNodeWithText(task.title).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(task.id, openedId) }
+    }
+
+    @Test
+    fun todayScheduledTaskCanStillBeCompleted() {
+        val task = trayTask("today-scheduled").copy(schedule = ScheduleBlock(14 * 60, 15 * 60))
+        var completedId: String? = null
+        setScreen(date = today, tasks = { listOf(task) }, onComplete = { completedId = it })
+
+        compose.onNodeWithTag("timetable_completion").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(task.id, completedId) }
+    }
+
+    @Test
+    fun civilTodayBeforeAppDayStartIsEditableButNotCompletable() {
+        val task = trayTask("early-morning-plan").copy(schedule = ScheduleBlock(14 * 60, 15 * 60))
+        var openedId: String? = null
+        setScreen(
+            date = today, appToday = today.minusDays(1), calendarToday = today,
+            tasks = { listOf(task) }, onOpen = { openedId = it }
+        )
+
+        compose.onNodeWithText(context.getString(R.string.calendar_readonly)).assertDoesNotExist()
+        compose.onNodeWithText(task.title).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(task.id, openedId) }
+        compose.onNodeWithTag("timetable_completion").assertIsNotEnabled()
+    }
+
+    @Test
+    fun cancellingFutureUnscheduledDragDoesNotPlaceTask() {
+        val future = today.plusDays(1)
+        val task = trayTask("cancel-future-tray").copy(date = future)
+        var placed: ScheduleBlock? = null
+        setScreen(date = future, tasks = { listOf(task) }, onSchedule = { _, schedule -> placed = schedule })
+        compose.onNodeWithText(context.getString(R.string.timetable_unscheduled)).performClick()
+
+        dragTrayTask(task.title, cancelled = true)
+
+        compose.runOnIdle { assertNull(placed) }
+        compose.onNodeWithText(task.title).assertIsDisplayed()
+    }
+
+    @Test
+    fun futureScheduledDragKeepsDurationAndReminder() {
+        val task = futureScheduledTask("move-future")
+        var moved: ScheduleBlock? = null
+        setScreen(date = task.date, tasks = { listOf(task) }, onSchedule = { _, schedule -> moved = schedule })
+
+        dragScheduledTask(task.title)
+
+        compose.runOnIdle {
+            val schedule = requireNotNull(moved)
+            // Edge auto-scroll can change the move direction while the long press is held.
+            assertTrue(schedule.startMinute != requireNotNull(task.schedule).startMinute)
+            assertEquals(requireNotNull(task.schedule).durationMinutes, schedule.durationMinutes)
+            assertEquals(0, schedule.startMinute % 15)
+            assertTrue(schedule.startMinute in 0..(24 * 60 - schedule.durationMinutes))
+            assertTrue(schedule.reminderEnabled)
+        }
+    }
+
+    @Test
+    fun cancellingFutureScheduledDragDoesNotMoveTask() {
+        val task = futureScheduledTask("cancel-future-scheduled")
+        var moved: ScheduleBlock? = null
+        setScreen(date = task.date, tasks = { listOf(task) }, onSchedule = { _, schedule -> moved = schedule })
+
+        dragScheduledTask(task.title, cancelled = true)
+
+        compose.runOnIdle { assertNull(moved) }
+        compose.onNodeWithText(task.title).assertIsDisplayed()
+    }
+
+    @Test
+    fun futureScheduledTaskCanChangeDurationAndReturnToUnscheduled() {
+        val task = futureScheduledTask("resize-future")
+        var changed: ScheduleBlock? = null
+        var unscheduledId: String? = null
+        setScreen(
+            date = task.date, tasks = { listOf(task) },
+            onSchedule = { _, schedule -> changed = schedule }, onUnschedule = { unscheduledId = it }
+        )
+
+        compose.onNodeWithText("60m").performScrollTo().performClick()
+        compose.onNodeWithText("90m").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(task.schedule?.copy(endMinute = 15 * 60 + 30), changed) }
+        compose.onNodeWithTag("timetable_unschedule").performClick()
+        compose.runOnIdle { assertEquals(task.id, unscheduledId) }
+    }
+
+    private fun futureScheduledTask(id: String) = trayTask(id).copy(
+        date = today.plusDays(1), schedule = ScheduleBlock(14 * 60, 15 * 60, reminderEnabled = true)
+    )
+
+    private fun dragTrayTask(title: String, cancelled: Boolean = false) {
+        val taskBounds = compose.onNodeWithText(title).getUnclippedBoundsInRoot()
+        val dropY = compose.onNodeWithText(addLabel).getUnclippedBoundsInRoot().bottom + 36.dp
+        val dragDelta = with(compose.density) { (dropY - (taskBounds.top + taskBounds.bottom) / 2).toPx() }
+        compose.onNodeWithText(title).performTouchInput {
+            down(center)
+            advanceEventTime(700)
+            moveTo(center + Offset(0f, dragDelta), delayMillis = 100)
+            if (cancelled) cancel() else up()
+        }
+    }
+
+    private fun dragScheduledTask(title: String, cancelled: Boolean = false) {
+        val node = compose.onNodeWithText(title).performScrollTo()
+        val dragDelta = with(compose.density) { 40.dp.toPx() }
+        node.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(700)
+        node.performTouchInput {
+            repeat(4) { step ->
+                moveTo(center + Offset(0f, dragDelta * (step + 1) / 4), delayMillis = 100)
+            }
+            if (cancelled) cancel() else up()
+        }
+    }
+
+    @Test
+    fun pastScheduledAndUnscheduledTasksRemainReadOnly() {
+        val past = today.minusDays(1)
+        val scheduled = trayTask("past-scheduled").copy(
+            date = past,
+            schedule = ScheduleBlock(14 * 60, 15 * 60)
+        )
+        val unscheduled = trayTask("past-unscheduled").copy(date = past)
+        setScreen(date = past, tasks = { listOf(scheduled, unscheduled) })
+
+        compose.onNodeWithText(context.getString(R.string.calendar_readonly)).assertIsDisplayed()
+        compose.onNodeWithText(scheduled.title).assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.timetable_unscheduled)).performClick()
+        compose.onNodeWithText(unscheduled.title).performScrollTo().assertIsNotEnabled()
     }
 
     @Test
@@ -310,7 +498,10 @@ class TimetableCalendarTest {
         language: () -> String = { "en" },
         restoration: StateRestorationTester? = null,
         tasks: () -> List<DailyTask> = { emptyList() },
-        onOpen: (String) -> Unit = {}
+        onOpen: (String) -> Unit = {},
+        onSchedule: (String, ScheduleBlock) -> Unit = { _, _ -> },
+        onComplete: (String) -> Unit = {},
+        onUnschedule: (String) -> Unit = {}
     ) {
         val content: @androidx.compose.runtime.Composable () -> Unit = {
             val configuration = Configuration(LocalConfiguration.current).apply {
@@ -341,9 +532,9 @@ class TimetableCalendarTest {
                         onSelectDate = onSelect,
                         onAddTaskForDate = onAdd,
                         onOpenTask = onOpen,
-                        onToggleComplete = {},
-                        onMoveToUnscheduled = {},
-                        onUpdateSchedule = { _, _ -> },
+                        onToggleComplete = onComplete,
+                        onMoveToUnscheduled = onUnschedule,
+                        onUpdateSchedule = onSchedule,
                         onAddTask = {}
                     )
                 }
