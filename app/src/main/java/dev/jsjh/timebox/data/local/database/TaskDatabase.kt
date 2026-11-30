@@ -1,6 +1,7 @@
 package dev.jsjh.timebox.data.local.database
 
 import android.content.Context
+import java.util.concurrent.ConcurrentHashMap
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -36,7 +37,7 @@ abstract class TaskDatabase : RoomDatabase() {
     abstract fun syncMetadataDao(): SyncMetadataDao
 
     companion object {
-        private val instances = mutableMapOf<String, TaskDatabase>()
+        private val instances = ConcurrentHashMap<String, TaskDatabase>()
         private val seedTemplateIds = setOf("tpl-standup", "tpl-break")
 
         fun exists(context: Context, userId: String): Boolean {

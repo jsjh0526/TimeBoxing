@@ -1,6 +1,7 @@
 package dev.jsjh.timebox.data.repository
 
 import androidx.room.withTransaction
+import dev.jsjh.timebox.data.local.carryOverPredecessors
 import dev.jsjh.timebox.data.local.dao.DailyTaskDao
 import dev.jsjh.timebox.data.local.dao.TaskTemplateDao
 import dev.jsjh.timebox.data.local.database.TaskDatabase
@@ -77,13 +78,21 @@ class SyncedTaskRepository(
     override suspend fun upsertTask(input: TaskEditInput): DailyTask {
         var result: DailyTask? = null
         database.withTransaction {
-            val previous = input.taskId?.let { local.getTaskBlocking(input.date, it) }
-            val previousTemplateId = previous?.templateId ?: input.templateId
+            val previousEntity = input.taskId?.let { dailyTaskDao.getById(input.date.toString(), it) }
+            val previousPredecessors = previousEntity
+                ?.takeIf { it.templateId == null }
+                ?.let { carryOverPredecessors(it, dailyTaskDao.getOneOffTasks()) }
+                .orEmpty()
+            val previousTemplateId = previousEntity?.templateId ?: input.templateId
             val beforeTemplate = previousTemplateId?.let(templateDao::getById)
             val beforeTasks = previousTemplateId?.let(dailyTaskDao::getByTemplateId).orEmpty()
             val task = local.upsertTaskBlocking(input)
             result = task
 
+            if (previousEntity != null && previousEntity.templateId == null && previousEntity.id != task.id) {
+                outbox.queueTaskDelete(previousEntity)
+                previousPredecessors.forEach(outbox::queueTaskDelete)
+            }
             if (previousTemplateId != null) {
                 queueTemplateChanges(previousTemplateId, beforeTemplate, beforeTasks)
             }

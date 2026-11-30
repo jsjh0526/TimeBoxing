@@ -307,7 +307,7 @@ fun SettingsScreen(
 
         item {
             SectionCard(title = stringResource(R.string.settings_support), icon = { MaterialSettingsIcon(SettingsIcon.Support, Accent) }) {
-                SettingsMenuRow(stringResource(R.string.settings_notice), stringResource(R.string.settings_notice_subtitle), SettingsIcon.Notice, showChevron = true, onClick = { uriHandler.openUri(NOTICE_URL) })
+                SettingsMenuRow(stringResource(R.string.settings_notice), stringResource(R.string.settings_notice_subtitle), SettingsIcon.Notice, showChevron = true, onClick = { runCatching { uriHandler.openUri(NOTICE_URL) } })
                 SettingsMenuRow(stringResource(R.string.settings_contact), stringResource(R.string.settings_contact_subtitle), SettingsIcon.Contact, showChevron = true, onClick = { context.startEmailIntent(CONTACT_EMAIL, contactMailSubject) })
                 SettingsMenuRow(stringResource(R.string.settings_feedback), stringResource(R.string.settings_feedback_subtitle), SettingsIcon.Feedback, showChevron = true, showDivider = false, onClick = { context.startEmailIntent(CONTACT_EMAIL, feedbackMailSubject) })
             }
@@ -315,8 +315,8 @@ fun SettingsScreen(
 
         item {
             SectionCard(title = stringResource(R.string.settings_about), icon = { MaterialSettingsIcon(SettingsIcon.Info, Accent) }) {
-                SettingsMenuRow(stringResource(R.string.settings_terms), stringResource(R.string.settings_terms_subtitle), SettingsIcon.Terms, showChevron = true, onClick = { uriHandler.openUri(TERMS_URL) })
-                SettingsMenuRow(stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_subtitle), SettingsIcon.Privacy, showChevron = true, onClick = { uriHandler.openUri(PRIVACY_URL) })
+                SettingsMenuRow(stringResource(R.string.settings_terms), stringResource(R.string.settings_terms_subtitle), SettingsIcon.Terms, showChevron = true, onClick = { runCatching { uriHandler.openUri(TERMS_URL) } })
+                SettingsMenuRow(stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_subtitle), SettingsIcon.Privacy, showChevron = true, onClick = { runCatching { uriHandler.openUri(PRIVACY_URL) } })
                 SettingsMenuRow(stringResource(R.string.settings_open_source), stringResource(R.string.settings_open_source_subtitle), SettingsIcon.License, showChevron = true, onClick = {
                     OssLicensesMenuActivity.setActivityTitle(openSourceTitle)
                     context.startActivity(Intent(context, OssLicensesMenuActivity::class.java))
@@ -992,7 +992,7 @@ private fun android.content.Context.startEmailIntent(address: String, subject: S
         putExtra(Intent.EXTRA_EMAIL, arrayOf(address))
         putExtra(Intent.EXTRA_SUBJECT, subject)
     }
-    startActivity(intent)
+    runCatching { startActivity(intent) }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

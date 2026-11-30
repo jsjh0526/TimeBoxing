@@ -246,7 +246,7 @@ class RoomTaskRepository(
 
         if (templateId != null && existing != null && existing.id != targetId) {
             // Normalize legacy/non-template ids to deterministic recurring ids.
-            dailyTaskDao.deleteById(dateIso, existing.id)
+            dailyTaskDao.deleteWithCarryOverPredecessors(dateIso, existing.id)
         }
 
         val isCarryOverTask = existing?.source == DailyTaskSource.CARRY_OVER ||

@@ -9,6 +9,9 @@ import dev.jsjh.timebox.data.local.entity.DailyTaskEntity
 import dev.jsjh.timebox.data.remote.RemoteSyncSnapshot
 import dev.jsjh.timebox.data.remote.RemoteTask
 import dev.jsjh.timebox.data.remote.SnapshotMerger
+import dev.jsjh.timebox.domain.model.RecurrenceRule
+import dev.jsjh.timebox.domain.model.RecurrenceType
+import dev.jsjh.timebox.domain.model.TaskEditInput
 import dev.jsjh.timebox.notification.ReminderScheduler
 import dev.jsjh.timebox.notification.ReminderSettings
 import java.time.LocalDate
@@ -154,6 +157,50 @@ class SyncedTaskCarryOverTest {
         val entries = database.syncOutboxDao().getAll()
         assertEquals(setOf(original.id, latest.id), entries.map { it.entityId }.toSet())
         assertTrue(entries.all { it.operationType == "DELETE" })
+    }
+
+    @Test
+    fun convertingOneOffOrCarryOverTaskToRecurringQueuesOldTaskAndPredecessorDeletes() = runBlocking {
+        val original = task("root", today.minusDays(3))
+        val carried = task("carry-root-$today", today).copy(source = "CARRY_OVER")
+        dao.upsertAll(listOf(original, carried))
+
+        val recurring = repository.upsertTask(
+            TaskEditInput(
+                taskId = carried.id,
+                date = today,
+                title = "Now recurring",
+                recurrenceRule = RecurrenceRule(RecurrenceType.DAILY)
+            )
+        )
+
+        val entries = database.syncOutboxDao().getAll().associateBy { it.entityId }
+        assertEquals("DELETE", entries[carried.id]?.operationType)
+        assertEquals("DELETE", entries[original.id]?.operationType)
+        assertEquals("UPSERT", entries[recurring.id]?.operationType)
+        assertEquals("UPSERT", entries[checkNotNull(recurring.templateId)]?.operationType)
+
+        // A stale server snapshot containing the old one-off row must not resurrect it.
+        val snapshot = RemoteSyncSnapshot(
+            emptyMap(),
+            mapOf(
+                carried.id to RemoteTask(
+                    id = carried.id,
+                    userId = "carry-over-test-user",
+                    dateIso = today.toString(),
+                    title = carried.title,
+                    source = carried.source,
+                    updatedAt = "2026-10-01T00:00:00Z"
+                )
+            )
+        )
+        database.withTransaction {
+            SnapshotMerger(database, snapshot, discardPendingRemoteRows = false).merge()
+        }
+
+        assertNull(dao.getById(today.toString(), carried.id))
+        assertNull(dao.getById(original.dateIso, original.id))
+        assertEquals(listOf(recurring.id), dao.getByDate(today.toString()).map { it.id })
     }
 
     private fun task(id: String, date: LocalDate) = DailyTaskEntity(

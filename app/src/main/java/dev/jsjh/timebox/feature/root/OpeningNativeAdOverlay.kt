@@ -192,7 +192,7 @@ private fun createOpeningNativeAdView(context: Context): NativeAdView {
         typeface = Typeface.DEFAULT_BOLD
         includeFontPadding = false
         maxLines = 3
-        setPadding(0, 0, context.dp(52), 0)
+        setPaddingRelative(0, 0, context.dp(52), 0)
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT

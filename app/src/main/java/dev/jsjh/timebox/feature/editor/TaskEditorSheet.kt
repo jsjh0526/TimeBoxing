@@ -228,16 +228,17 @@ fun TaskEditorDialog(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val isNewTask = draft.taskId == null && draft.templateId == null
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = if (draft.taskId == null) stringResource(R.string.editor_new_task) else stringResource(R.string.editor_edit_task),
+                                text = if (isNewTask) stringResource(R.string.editor_new_task) else stringResource(R.string.editor_edit_task),
                                 style = TextStyle(color = TextPrimary, fontSize = 18.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
                             )
-                            if (draft.taskId == null || draft.date != today) {
+                            if (isNewTask || draft.date != today) {
                                 EditorDatePill(date = draft.date)
                             }
                         }
@@ -363,7 +364,8 @@ fun TaskEditorDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.editor_cancel), modifier = Modifier.clickable(onClick = onDismiss), style = TextStyle(color = TextSecondary, fontSize = 16.sp, lineHeight = 24.sp))
                         Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Accent).clickable(onClick = onSave).padding(horizontal = 26.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                            Text(if (draft.taskId == null) stringResource(R.string.editor_create) else stringResource(R.string.editor_save), style = TextStyle(color = TextPrimary, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium))
+                            val isNewTask = draft.taskId == null && draft.templateId == null
+                            Text(if (isNewTask) stringResource(R.string.editor_create) else stringResource(R.string.editor_save), style = TextStyle(color = TextPrimary, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium))
                         }
                     }
                 }
@@ -511,8 +513,11 @@ private fun TagEditor(draft: TaskEditorDraft, onChange: (TaskEditorDraft) -> Uni
                 onValueChange = { onChange(draft.copy(tagInput = it)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
-                    val v = draft.tagInput.trim().removePrefix("#")
-                    if (v.isNotEmpty()) onChange(draft.copy(tags = draft.tags + v, tagInput = ""))
+                    val v = draft.tagInput.trim().removePrefix("#").trim()
+                    if (v.isNotEmpty()) {
+                        val nextTags = if (v in draft.tags) draft.tags else draft.tags + v
+                        onChange(draft.copy(tags = nextTags, tagInput = ""))
+                    }
                 }),
                 textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp, lineHeight = 22.5.sp),
                 modifier  = Modifier.width(180.dp).focusRequester(focusRequester),

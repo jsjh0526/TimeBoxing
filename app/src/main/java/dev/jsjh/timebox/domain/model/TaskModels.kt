@@ -93,7 +93,11 @@ data class TaskEditInput(
 )
 
 val DailyTask.startTimeOrNull: LocalTime?
-    get() = schedule?.let { LocalTime.of(it.startMinute / 60, it.startMinute % 60) }
+    get() = schedule?.let {
+        if (it.startMinute == 24 * 60) LocalTime.MAX else LocalTime.of(it.startMinute / 60, it.startMinute % 60)
+    }
 
 val DailyTask.endTimeOrNull: LocalTime?
-    get() = schedule?.let { LocalTime.of(it.endMinute / 60, it.endMinute % 60) }
+    get() = schedule?.let {
+        if (it.endMinute == 24 * 60) LocalTime.MAX else LocalTime.of(it.endMinute / 60, it.endMinute % 60)
+    }

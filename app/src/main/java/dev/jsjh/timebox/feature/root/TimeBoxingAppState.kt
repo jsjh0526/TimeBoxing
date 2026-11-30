@@ -395,6 +395,13 @@ class TimeBoxingAppState(
                 }
             }
 
+            val pendingTag = draft.tagInput.trim().removePrefix("#").trim()
+            val finalTags = if (pendingTag.isNotEmpty() && pendingTag !in draft.tags) {
+                draft.tags + pendingTag
+            } else {
+                draft.tags
+            }
+
             val savedTask = repository.upsertTask(
                 TaskEditInput(
                     taskId = draft.taskId,
@@ -402,7 +409,7 @@ class TimeBoxingAppState(
                     date = draft.date,
                     title = draft.title.trim(),
                     note = draft.note.trim().ifEmpty { null },
-                    tags = draft.tags,
+                    tags = finalTags,
                     isBig3 = draft.isBig3,
                     recurrenceRule = recurrence,
                     schedule = schedule

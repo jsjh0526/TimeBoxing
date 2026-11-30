@@ -118,7 +118,9 @@ fun HomeScreen(
     var unscheduledExpanded by rememberSaveable { mutableStateOf(false) }
     var showNotificationPanel by rememberSaveable { mutableStateOf(false) }
 
-    val liveTime by produceState(initialValue = currentTime) {
+    val liveTime by produceState(initialValue = currentTime, currentTime, tutorialTargetRegistry) {
+        value = currentTime
+        if (tutorialTargetRegistry != null) return@produceState
         while (true) { value = LocalTime.now(); delay(1000) }
     }
 
@@ -605,7 +607,7 @@ private fun NotificationPanel(
                         }
                     } else {
                         activeAndUpcomingAlerts.forEach { task ->
-                            ReminderTaskRow(task = task, currentMinute = currentMinute, onOpenTask = onOpenTask)
+                            ReminderTaskRow(task = task, currentMinute = currentMinute, dayStartHour = dayStartHour, onOpenTask = onOpenTask)
                         }
                     }
 
@@ -627,7 +629,7 @@ private fun NotificationPanel(
                         }
                         if (pastExpanded) {
                             pastAlerts.forEach { task ->
-                                ReminderTaskRow(task = task, currentMinute = currentMinute, onOpenTask = onOpenTask)
+                                ReminderTaskRow(task = task, currentMinute = currentMinute, dayStartHour = dayStartHour, onOpenTask = onOpenTask)
                             }
                         }
                     }
@@ -643,12 +645,17 @@ private fun NotificationPanel(
 private fun ReminderTaskRow(
     task: DailyTask,
     currentMinute: Int,
+    dayStartHour: Int,
     onOpenTask: (String) -> Unit
 ) {
     val context = LocalContext.current
     val schedule = task.schedule ?: return
-    val isPast = schedule.endMinute <= currentMinute
-    val isNow = currentMinute in schedule.startMinute until schedule.endMinute
+    val dayStartMinute = dayStartHour.coerceIn(0, 6) * 60
+    val currentComparableMinute = appDayMinute(currentMinute, dayStartMinute)
+    val startComparableMinute = appDayMinute(schedule.startMinute, dayStartMinute)
+    val endComparableMinute = appDayEndMinute(schedule, dayStartMinute)
+    val isPast = endComparableMinute <= currentComparableMinute
+    val isNow = currentComparableMinute in startComparableMinute until endComparableMinute
 
     Row(
         modifier = Modifier

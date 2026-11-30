@@ -104,6 +104,26 @@ object DurableSync {
             }
         }
 
+    suspend fun replaceLocalFromServer(userId: String, database: TaskDatabase): RemoteSyncStatus =
+        withContext(Dispatchers.IO) {
+            SyncWorkCoordinator.withUserLock(userId) {
+                SupabaseSync.requireMatchingAuthUser(userId)
+                val snapshot = SupabaseSync.fetchSnapshot(userId)
+                database.withTransaction {
+                    database.dailyTaskDao().clearAll()
+                    database.taskTemplateDao().clearAll()
+                    database.syncOutboxDao().clearAll()
+                    database.syncShadowDao().clearAll()
+                    SnapshotMerger(
+                        database = database,
+                        snapshot = snapshot,
+                        discardPendingRemoteRows = true
+                    ).merge()
+                }
+                snapshot.status()
+            }
+        }
+
     /** Queues only rows which the currently known server snapshot does not contain. */
     fun queueLocalRowsMissingFromServer(database: TaskDatabase) {
         val processor = processorFor("", database)

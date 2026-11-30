@@ -49,10 +49,17 @@ class BootReceiver : BroadcastReceiver() {
                     val today = effectiveToday(appSettings.dayStartHour)
                     val tomorrow = today.plusDays(1)
 
-                    listOf(today, tomorrow).forEach { date ->
-                        val tasks = repository.getTasks(date)
-                        ReminderScheduler.syncTasks(appContext, date, tasks, settings, appSettings.dayStartHour)
-                    }
+                    // Ensure recurring tasks for today and tomorrow are materialized before syncing all future reminders.
+                    repository.getTasks(today)
+                    repository.getTasks(tomorrow)
+
+                    val candidates = repository.getReminderCandidates()
+                    ReminderScheduler.syncAllTasks(
+                        context = appContext,
+                        tasks = candidates,
+                        settings = settings,
+                        dayStartHour = appSettings.dayStartHour
+                    )
                 }
             } catch (_: Exception) {
                 // Ignore boot-time database load failures quietly.

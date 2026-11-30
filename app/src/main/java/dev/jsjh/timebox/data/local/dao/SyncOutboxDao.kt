@@ -29,6 +29,9 @@ interface SyncOutboxDao {
     @Query("DELETE FROM sync_outbox WHERE templateId = :templateId")
     fun deleteByTemplateId(templateId: String)
 
+    @Query("DELETE FROM sync_outbox")
+    fun clearAll()
+
     @Query("UPDATE sync_outbox SET baseRemoteUpdatedAt = :remoteUpdatedAt WHERE queueKey = :queueKey AND generation != :processedGeneration")
     fun advanceReplacementBase(queueKey: String, processedGeneration: String, remoteUpdatedAt: String)
 

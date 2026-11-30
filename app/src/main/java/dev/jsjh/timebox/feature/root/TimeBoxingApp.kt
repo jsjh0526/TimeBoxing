@@ -211,6 +211,7 @@ fun TimeBoxingApp(
     var showMigrationDialog by remember { mutableStateOf(false) }
     var migrationCheckedFor by remember { mutableStateOf("") }
     var migrationCheckInProgress by remember { mutableStateOf(false) }
+    var migrationInProgress by remember { mutableStateOf(false) }
     var migrationReloadKey by remember { mutableStateOf(0) }
     val currentAnnouncement = CurrentAppAnnouncement.value
     var visibleAnnouncementId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -305,14 +306,21 @@ fun TimeBoxingApp(
                 MigrationDialog(
                     onMigrate = {
                         showMigrationDialog = false
+                        migrationInProgress = true
                         scope.launch {
-                            val success = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val db = TaskDatabase.get(context, state.userId)
-                                    DurableSync.reconcile(state.userId, db)
-                                    TaskDatabase.migrateGuestData(context, state.userId)
-                                    DurableSync.queueLocalRowsMissingFromServer(db)
-                                }.isSuccess
+                            val success = try {
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val db = TaskDatabase.get(context, state.userId)
+                                        DurableSync.reconcile(state.userId, db)
+                                        TaskDatabase.migrateGuestData(context, state.userId)
+                                        DurableSync.queueLocalRowsMissingFromServer(db)
+                                        SyncScheduler.enqueueUpload(context, state.userId)
+                                        runCatching { DurableSync.uploadPending(state.userId, db) }
+                                    }.isSuccess
+                                }
+                            } finally {
+                                migrationInProgress = false
                             }
                             if (success) {
                                 migrationReloadKey++
@@ -323,18 +331,17 @@ fun TimeBoxingApp(
                     },
                     onStartFresh = {
                         showMigrationDialog = false
+                        migrationInProgress = true
                         scope.launch {
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val db = TaskDatabase.get(context, state.userId)
-                                    SupabaseSync.pull(
-                                        userId = state.userId,
-                                        templateDao = db.taskTemplateDao(),
-                                        dailyTaskDao = db.dailyTaskDao(),
-                                        syncShadowDao = db.syncShadowDao(),
-                                        replaceLocal = true
-                                    )
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val db = TaskDatabase.get(context, state.userId)
+                                        DurableSync.replaceLocalFromServer(state.userId, db)
+                                    }
                                 }
+                            } finally {
+                                migrationInProgress = false
                             }
                             migrationReloadKey++
                         }
@@ -348,6 +355,7 @@ fun TimeBoxingApp(
                 userId = state.userId,
                 isGuest = false,
                 reloadKey = migrationReloadKey,
+                allowInitialRestore = !showMigrationDialog && !migrationDecisionPending && !migrationInProgress,
                 onRequestNotificationPermission = onRequestNotificationPermission,
                 onRequestBatteryOptimizationExemption = onRequestBatteryOptimizationExemption,
                 initialShowSystemNavigationBar = initialShowSystemNavigationBar,
@@ -356,7 +364,7 @@ fun TimeBoxingApp(
                 onWidgetLaunchRequestConsumed = onWidgetLaunchRequestConsumed,
                 tutorialSession = tutorialSession,
                 tutorialGateResolved = tutorialGateResolved,
-                autoTutorialAllowed = !showMigrationDialog && !migrationDecisionPending,
+                autoTutorialAllowed = !showMigrationDialog && !migrationDecisionPending && !migrationInProgress,
                 allowOpeningAd = openingAdAllowedForLaunch && !showAppAnnouncement,
                 onBlockingUiChange = { blockingUi = it },
                 onTutorialGateResolved = { tutorialGateResolvedFor = tutorialOwnerKey },
@@ -405,6 +413,7 @@ private fun MainApp(
     userId: String,
     isGuest: Boolean,
     reloadKey: Int,
+    allowInitialRestore: Boolean = true,
     onRequestNotificationPermission: () -> Unit,
     onRequestBatteryOptimizationExemption: () -> Unit,
     initialShowSystemNavigationBar: Boolean,
@@ -429,8 +438,9 @@ private fun MainApp(
         mutableStateOf(guestNeedsInitialSeed)
     }
 
-    LaunchedEffect(userId, isGuest, reloadKey) {
+    LaunchedEffect(userId, isGuest, reloadKey, allowInitialRestore) {
         if (!isGuest) {
+            if (!allowInitialRestore) return@LaunchedEffect
             seededThisLaunch = runCatching {
                 startupTrace.traceStep("restore.initial") {
                     withContext(Dispatchers.IO) {
