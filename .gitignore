@@ -5,6 +5,7 @@
 .kotlin/
 /local.properties
 /keystore.properties
+/.claude/settings.local.json
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
@@ -18,7 +19,6 @@
 .externalNativeBuild
 .cxx
 qa-artifacts/
-local.properties
 
 # Understand Anything local analysis artifacts
 /.ua/
