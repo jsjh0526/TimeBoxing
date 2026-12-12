@@ -44,9 +44,8 @@
   ```
 - **브랜치 기준**:
   - `main`: 배포 기준선 (직접 수정 금지)
-  - `feature/monetization`: 10월 유료화 실험 브랜치. 12월 확정안과 상품 구성이 다르므로 그대로 병합·출시하지 않는다.
-    - **출시 금지 조건**: `app/build.gradle.kts`의 release `enableMonetization` 기본값이 `true`이면 실제 AdMob ID가 모두 테스트 ID로 바뀐다. 이 문제를 고치고 `02 검사·릴리스`를 통과하기 전에는 프로덕션 빌드에 쓰지 않는다.
   - 일반 작업은 `fix/*`, `feat/*`, `refactor/*` 브랜치에서 진행
+  - *(10월 유료화 실험 브랜치 `feature/monetization`은 2026-12-13 삭제 완료)*
 
 ---
 
@@ -77,4 +76,4 @@
 - 수익화·마케팅 문서: `TimeBox_Business.md`, `marketing/`
 - 약관·개인정보·정책 문서: `policies/`
 
-**문서가 서로 다를 때**: 수익화·마케팅·1월 출시 범위는 `marketing/` 문서가 우선한다. `feature/monetization`의 `docs/monetization-plan.md`는 10월의 옛 초안이므로 구현 기준으로 쓰지 않는다. 각 AI의 자체 메모리가 이 파일이나 `marketing/`과 다르면 메모리를 옛 정보로 본다.
+**문서가 서로 다를 때**: 수익화·마케팅·1월 출시 범위는 `marketing/` 문서가 우선한다. 각 AI의 자체 메모리가 이 파일이나 `marketing/`과 다르면 메모리를 옛 정보로 본다.
