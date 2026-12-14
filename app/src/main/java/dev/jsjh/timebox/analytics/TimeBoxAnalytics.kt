@@ -132,6 +132,36 @@ object TimeBoxAnalytics {
 
     fun widgetAccessExpired() = log("widget_access_expired")
 
+    fun setProStatus(status: String) { analytics?.setUserProperty("pro_status", status) }
+
+    fun paywallViewed(entry: String) = log("paywall_viewed", "entry_point" to entry)
+
+    fun paywallPlanSelected(entry: String, plan: String) =
+        log("paywall_plan_selected", "entry_point" to entry, "plan_type" to plan)
+
+    fun purchaseStarted(entry: String, plan: String, product: String) =
+        log("purchase_started", "entry_point" to entry, "plan_type" to plan, "product_id" to product)
+
+    fun proTrialStarted(entry: String, plan: String, price: Double, currency: String) =
+        log("pro_trial_started", "entry_point" to entry, "plan_type" to plan, "plan_price" to price, "currency" to currency)
+
+    fun proPlanChanged(entry: String, price: Double, currency: String) =
+        log("pro_plan_changed", "entry_point" to entry, "from_plan" to "monthly", "to_plan" to "annual",
+            "plan_price" to price, "currency" to currency)
+
+    fun proPurchaseCompleted(entry: String, plan: String, price: Double, currency: String) =
+        log("pro_purchase_completed", "entry_point" to entry, "plan_type" to plan, "value" to price, "currency" to currency)
+
+    fun purchaseOutcome(entry: String, plan: String, responseCode: Int, cancelled: Boolean) =
+        log(if (cancelled) "purchase_cancelled" else "purchase_failed", "entry_point" to entry, "plan_type" to plan,
+            "response_code" to responseCode.takeUnless { cancelled })
+
+    fun purchaseRestored(restored: Boolean, entitlement: String) =
+        log("purchase_restored", "restored" to restored, "entitlement_type" to entitlement)
+
+    fun widgetLockedAction(action: String, adReady: Boolean) =
+        log("widget_locked_action", "action" to action, "ad_ready" to adReady)
+
     fun adLoadResult(placement: String, loaded: Boolean, errorCode: Int? = null) = log(
         "ad_load_result",
         "placement" to placement,

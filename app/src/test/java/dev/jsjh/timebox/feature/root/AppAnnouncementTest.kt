@@ -23,9 +23,10 @@ class AppAnnouncementTest {
         AppAnnouncementStore.beginLaunch()
     }
 
-    @Test fun currentAnnouncementIsANewUpdateNotice() {
-        assertTrue(CurrentAppAnnouncement.value.updatedInstallOnly)
-        assertEquals("statistics_and_feature_survey_v1", CurrentAppAnnouncement.value.id)
+    @Test fun proAnnouncementAlsoTargetsNewInstallations() {
+        assertFalse(CurrentAppAnnouncement.value.updatedInstallOnly)
+        assertEquals("pro_launch_v1", CurrentAppAnnouncement.value.id)
+        assertEquals("pro", CurrentAppAnnouncement.value.actionSource)
     }
 
     @Test fun audienceAndLaunchAndSuppressionAlwaysGateDisplay() {

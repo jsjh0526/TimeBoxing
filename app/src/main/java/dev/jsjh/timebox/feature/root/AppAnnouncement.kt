@@ -14,19 +14,23 @@ data class AppAnnouncement(
     @param:StringRes val titleRes: Int,
     @param:StringRes val messageRes: Int,
     @param:StringRes val confirmRes: Int,
-    val updatedInstallOnly: Boolean = true
+    val updatedInstallOnly: Boolean = true,
+    @param:StringRes val actionRes: Int = R.string.announcement_take_survey,
+    val actionSource: String = "survey"
 ) {
     val id: String = "${key}_v$revision"
 }
 
 object CurrentAppAnnouncement {
-    // Change the copy resources and increment revision for every new announcement.
     val value = AppAnnouncement(
-        key = "statistics_and_feature_survey",
+        key = "pro_launch",
         revision = 1,
-        titleRes = R.string.announcement_current_title,
-        messageRes = R.string.announcement_current_message,
-        confirmRes = R.string.announcement_current_confirm
+        titleRes = R.string.pro_announcement_title,
+        messageRes = R.string.pro_announcement_message,
+        confirmRes = R.string.announcement_current_confirm,
+        updatedInstallOnly = false,
+        actionRes = R.string.pro_announcement_action,
+        actionSource = "pro"
     )
 }
 

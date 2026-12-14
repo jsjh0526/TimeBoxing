@@ -20,6 +20,7 @@ class WidgetAccessExpiryReceiver : BroadcastReceiver() {
                     TimeBoxAnalytics.widgetAccessExpired()
                 }
                 TodoWidgetUpdater.updateNow(appContext)
+                WidgetAccessStore.scheduleExpiryRefresh(appContext)
             } finally {
                 pendingResult.finish()
             }

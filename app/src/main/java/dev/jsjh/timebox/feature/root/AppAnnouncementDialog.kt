@@ -44,14 +44,14 @@ import dev.jsjh.timebox.R
 internal fun AppAnnouncementDialog(
     announcement: AppAnnouncement,
     displayCount: Int,
-    onOpenSurvey: () -> Boolean,
+    onPrimaryAction: () -> Boolean,
     onDismiss: (source: String, suppress: Boolean) -> Unit
 ) {
     val accent = Color(0xFF8687E7)
     val textMuted = Color(0xFFB0B5C0)
     val title = stringResource(announcement.titleRes)
     val message = stringResource(announcement.messageRes)
-    val surveyLabel = stringResource(R.string.announcement_take_survey)
+    val actionLabel = stringResource(announcement.actionRes)
     val suppressLabel = stringResource(R.string.announcement_do_not_show_again)
     val closeLabel = stringResource(announcement.confirmRes)
     val canSuppress = displayCount >= 4
@@ -104,14 +104,14 @@ internal fun AppAnnouncementDialog(
         confirmButton = {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(
-                    onClick = { if (onOpenSurvey()) dismiss("survey") },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("announcement_survey"),
+                    onClick = { if (onPrimaryAction()) dismiss(announcement.actionSource) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("announcement_${announcement.actionSource}"),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(surveyLabel, textAlign = TextAlign.Center, style = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.sp))
+                    Text(actionLabel, textAlign = TextAlign.Center, style = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.sp))
                 }
                 TextButton(
                     onClick = { dismiss("confirm") },

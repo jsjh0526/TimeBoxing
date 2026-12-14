@@ -16,7 +16,8 @@ data class WidgetLaunchRequest(
     val openSettings: Boolean = false,
     val nonce: Long = SystemClock.elapsedRealtime(),
     val taskTarget: WidgetTaskTarget? = null,
-    val openTask: Boolean = taskTarget != null
+    val openTask: Boolean = taskTarget != null,
+    val openWidgetLocked: Boolean = false
 ) {
     companion object {
         const val EXTRA_OPEN_TAB = "dev.jsjh.timebox.extra.OPEN_TAB"
@@ -24,6 +25,7 @@ data class WidgetLaunchRequest(
         const val EXTRA_TASK_OWNER = "dev.jsjh.timebox.extra.TASK_OWNER"
         const val EXTRA_TASK_ID = "dev.jsjh.timebox.extra.TASK_ID"
         const val EXTRA_TASK_DATE = "dev.jsjh.timebox.extra.TASK_DATE"
+        const val EXTRA_WIDGET_LOCKED = "dev.jsjh.timebox.extra.WIDGET_LOCKED"
         const val TAB_TODO = "todo"
         const val TAB_SETTINGS = "settings"
 
@@ -32,6 +34,7 @@ data class WidgetLaunchRequest(
             val openTab = intent.getStringExtra(EXTRA_OPEN_TAB)
             val openTodo = openTab == TAB_TODO
             val openSettings = openTab == TAB_SETTINGS
+            val openWidgetLocked = intent.getBooleanExtra(EXTRA_WIDGET_LOCKED, false)
             val openAddTask = intent.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false)
             val openTask = listOf(EXTRA_TASK_OWNER, EXTRA_TASK_ID, EXTRA_TASK_DATE).any(intent::hasExtra)
             val target = if (openTask) {
@@ -42,13 +45,14 @@ data class WidgetLaunchRequest(
                 }
                 if (owner != null && taskId != null && date != null) WidgetTaskTarget(owner, taskId, date) else null
             } else null
-            if (!openTodo && !openSettings && !openAddTask && !openTask) return null
+            if (!openTodo && !openSettings && !openAddTask && !openTask && !openWidgetLocked) return null
             return WidgetLaunchRequest(
                 openTodo = openTodo || openAddTask || openTask,
                 openAddTask = openAddTask && !openTask,
                 openSettings = openSettings && !openTask,
                 taskTarget = target,
-                openTask = openTask
+                openTask = openTask,
+                openWidgetLocked = openWidgetLocked && !openTask && !openAddTask
             )
         }
 
@@ -70,5 +74,10 @@ data class WidgetLaunchRequest(
             Intent(context, dev.jsjh.timebox.MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_OPEN_TAB, TAB_SETTINGS)
+
+        fun widgetLockedIntent(context: android.content.Context): Intent =
+            Intent(context, dev.jsjh.timebox.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_WIDGET_LOCKED, true)
     }
 }

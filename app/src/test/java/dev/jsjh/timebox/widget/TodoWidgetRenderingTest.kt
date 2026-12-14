@@ -117,13 +117,14 @@ class TodoWidgetRenderingTest {
         assertEquals(expectedFlags, addIntent.flags and expectedFlags)
     }
 
-    @Test fun lockedWidgetSendsSettingsIntent() {
+    @Test fun lockedWidgetSendsLockSheetIntent() {
         val root = render(emptyList(), unlocked = false)
         root.descendants().filterIsInstance<TextView>()
             .single { it.text.toString() == context.getString(R.string.widget_locked_action) }
             .clickTarget()!!.performClick()
         val intent = shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
-        assertTrue(WidgetLaunchRequest.from(intent)!!.openSettings)
+        assertTrue(WidgetLaunchRequest.from(intent)!!.openWidgetLocked)
+        assertFalse(WidgetLaunchRequest.from(intent)!!.openSettings)
     }
 
     @Test fun actualFirstCardAndControlsFitAtMinimumDefaultAndLargeSizesWithLargeTextAndRtl() {

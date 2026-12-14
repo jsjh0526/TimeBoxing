@@ -83,6 +83,10 @@ import dev.jsjh.timebox.analytics.TimeBoxAnalytics
 import dev.jsjh.timebox.auth.AuthRepository
 import dev.jsjh.timebox.auth.AuthState
 import dev.jsjh.timebox.auth.LoginScreen
+import dev.jsjh.timebox.billing.BillingProductConfig
+import dev.jsjh.timebox.billing.ProBillingManager
+import dev.jsjh.timebox.billing.ProEntitlement
+import dev.jsjh.timebox.billing.ProEntitlementStore
 import dev.jsjh.timebox.data.local.database.TaskDatabase
 import dev.jsjh.timebox.data.remote.SupabaseSync
 import dev.jsjh.timebox.data.remote.SyncManager
@@ -100,7 +104,10 @@ import dev.jsjh.timebox.feature.home.HomeScreen
 import dev.jsjh.timebox.feature.settings.AppLanguage
 import dev.jsjh.timebox.feature.settings.AppSettings
 import dev.jsjh.timebox.feature.settings.AppSettingsStore
-import dev.jsjh.timebox.feature.settings.AppSurveys
+import dev.jsjh.timebox.feature.pro.Overlays
+import dev.jsjh.timebox.feature.pro.PRO_ANNOUNCEMENT_ENTRY
+import dev.jsjh.timebox.feature.pro.PRO_SETTINGS_ENTRY
+import dev.jsjh.timebox.feature.pro.rememberProFlow
 import dev.jsjh.timebox.feature.settings.SettingsScreen
 import dev.jsjh.timebox.feature.settings.effectiveToday
 import dev.jsjh.timebox.feature.stats.StatisticsRoute
@@ -124,6 +131,7 @@ import dev.jsjh.timebox.notification.ReminderRefreshBus
 import dev.jsjh.timebox.notification.ReminderSettings
 import dev.jsjh.timebox.notification.ReminderSettingsStore
 import dev.jsjh.timebox.widget.TodoWidgetUpdater
+import dev.jsjh.timebox.widget.WidgetAccessStore
 import dev.jsjh.timebox.widget.WidgetLaunchRequest
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
@@ -145,6 +153,8 @@ private data class ActiveTutorial(
 fun TimeBoxingApp(
     onRequestNotificationPermission: () -> Unit = {},
     onRequestBatteryOptimizationExemption: () -> Unit = {},
+    onAdsAllowed: (Boolean) -> Unit = {},
+    onProFlowBlockingChanged: (Boolean) -> Unit = {},
     onLoginScreenVisible: (Boolean) -> Unit = {},
     initialShowSystemNavigationBar: Boolean = false,
     onSystemNavigationBarPreferenceChange: (Boolean) -> Unit = {},
@@ -164,6 +174,42 @@ fun TimeBoxingApp(
     }
 
     val authState by AuthRepository.authState.collectAsState()
+    val billing = remember(context.applicationContext) { ProBillingManager.get(context) }
+    val billingState by billing.uiState.collectAsState()
+    val proFlow = rememberProFlow()
+    val loggedInUserId = (authState as? AuthState.LoggedIn)?.userId
+    var subscriptionCacheExpired by remember(billingState.subscriptionCacheExpiresAt) { mutableStateOf(false) }
+    LaunchedEffect(billingState.subscriptionCacheExpiresAt) {
+        val expiresAt = billingState.subscriptionCacheExpiresAt
+        if (expiresAt > 0) {
+            delay((expiresAt - System.currentTimeMillis()).coerceAtLeast(0))
+            subscriptionCacheExpired = true
+            billing.refreshEntitlements(force = true)
+        }
+    }
+    val entitlement = billingState.entitlement.takeIf { loggedInUserId != null && !subscriptionCacheExpired } ?: ProEntitlement.Free
+    val effectivePro = entitlement.isPro
+    // A restored subscriber may have no local cache; wait for the first Play reply before requesting ads.
+    val proCheckPending = authState == AuthState.Loading || (loggedInUserId != null && !billingState.purchaseCheckFinished)
+    val adsBlocked = effectivePro || proCheckPending
+    val uriHandler = LocalUriHandler.current
+    val managePro: () -> Unit = { runCatching { uriHandler.openUri(BillingProductConfig.PLAY_SUBSCRIPTION_MANAGE_URL) } }
+    LaunchedEffect(adsBlocked) { onAdsAllowed(!adsBlocked) }
+    val trialEndsAt = ProEntitlementStore.trialEndsAt(context, entitlement)
+    LaunchedEffect(authState, entitlement, billingState.purchaseCheckFinished, trialEndsAt) {
+        if (authState == AuthState.Loading) return@LaunchedEffect
+        TimeBoxAnalytics.setProStatus(ProEntitlementStore.analyticsStatus(context, entitlement))
+        if (trialEndsAt != null) {
+            delay((trialEndsAt - System.currentTimeMillis()).coerceAtLeast(0L))
+            TimeBoxAnalytics.setProStatus(ProEntitlementStore.analyticsStatus(context, entitlement))
+        }
+    }
+    LaunchedEffect(loggedInUserId) {
+        if (loggedInUserId != null) {
+            WidgetAccessStore.scheduleExpiryRefresh(context)
+            billing.refreshEntitlements()
+        }
+    }
     LaunchedEffect(authState) {
         val stateName = when (authState) {
             AuthState.Loading -> "loading"
@@ -186,7 +232,7 @@ fun TimeBoxingApp(
         ?.session
     val tutorialGateResolved = tutorialGateResolvedFor == tutorialOwnerKey
     val loginScreenVisible = authState is AuthState.SignedOut || authState is AuthState.Error
-    val canRequestAds = AdsConsentManager.canRequestAds
+    val canRequestAds = AdsConsentManager.canRequestAds && !adsBlocked
 
     LaunchedEffect(authState, canRequestAds, tutorialGateResolved, tutorialSession) {
         val authReady = authState is AuthState.Guest || authState is AuthState.LoggedIn
@@ -213,13 +259,14 @@ fun TimeBoxingApp(
     var migrationCheckInProgress by remember { mutableStateOf(false) }
     var migrationInProgress by remember { mutableStateOf(false) }
     var migrationReloadKey by remember { mutableStateOf(0) }
+    var restoredAccount by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val currentAnnouncement = CurrentAppAnnouncement.value
     var visibleAnnouncementId by rememberSaveable { mutableStateOf<String?>(null) }
     val showAppAnnouncement = visibleAnnouncementId == currentAnnouncement.id
     var announcementDisplayCount by rememberSaveable(currentAnnouncement.id) { mutableStateOf(0) }
-    val openingAdAllowedForLaunch = remember(currentAnnouncement.id) {
-        !AppAnnouncementStore.shouldShow(context, currentAnnouncement)
-    }
+    val proOrAnnouncementBlocking = proFlow.blocking || showAppAnnouncement
+    LaunchedEffect(proOrAnnouncementBlocking) { onProFlowBlockingChanged(proOrAnnouncementBlocking) }
+    val openingAdAllowedForLaunch = remember { !AppAnnouncementStore.shouldShow(context, currentAnnouncement) }
     var blockingUi by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
@@ -228,6 +275,12 @@ fun TimeBoxingApp(
             AuthRepository.hadGuestSessionBeforeLogin &&
             (migrationCheckedFor != state.userId || migrationCheckInProgress)
     }
+    LaunchedEffect(authState, showMigrationDialog, migrationDecisionPending, migrationInProgress, restoredAccount, migrationReloadKey) {
+        proFlow.finishLoginIfReady(loggedInUserId != null && restoredAccount == (loggedInUserId to migrationReloadKey) &&
+            !showMigrationDialog && !migrationDecisionPending && !migrationInProgress)
+        if (authState is AuthState.Guest || authState is AuthState.SignedOut || authState is AuthState.Error) proFlow.closePaywall()
+    }
+    LaunchedEffect(effectivePro) { if (effectivePro) visibleAnnouncementId = null }
 
     LaunchedEffect(
         authState,
@@ -238,7 +291,10 @@ fun TimeBoxingApp(
         blockingUi,
         lifecycleState,
         showAppAnnouncement,
-        widgetLaunchRequest
+        widgetLaunchRequest,
+        adsBlocked,
+        proFlow.blocking,
+        migrationInProgress
     ) {
         val authReady = authState is AuthState.Guest || authState is AuthState.LoggedIn
         if (
@@ -247,7 +303,10 @@ fun TimeBoxingApp(
             tutorialSession == null &&
             !showMigrationDialog &&
             !migrationDecisionPending &&
+            !migrationInProgress &&
             !blockingUi &&
+            !proFlow.blocking &&
+            !adsBlocked &&
             !showAppAnnouncement &&
             widgetLaunchRequest == null &&
             lifecycleState == Lifecycle.State.RESUMED &&
@@ -283,7 +342,12 @@ fun TimeBoxingApp(
             tutorialSession = tutorialSession,
             tutorialGateResolved = tutorialGateResolved,
             autoTutorialAllowed = true,
-            allowOpeningAd = openingAdAllowedForLaunch && !showAppAnnouncement,
+            allowOpeningAd = openingAdAllowedForLaunch && !showAppAnnouncement && !proFlow.blocking,
+            adsBlocked = adsBlocked,
+            proEntitlement = entitlement,
+            onOpenPro = { proFlow.openPro(PRO_SETTINGS_ENTRY, false) },
+            onManagePro = managePro,
+            onOpenWidgetLocked = { if (!WidgetAccessStore.isUnlocked(context)) proFlow.openLockedWidget() },
             onBlockingUiChange = { blockingUi = it },
             onTutorialGateResolved = { tutorialGateResolvedFor = tutorialOwnerKey },
             onTutorialSessionChange = { session ->
@@ -295,6 +359,7 @@ fun TimeBoxingApp(
             LaunchedEffect(state.userId) {
                 if (AuthRepository.hadGuestSessionBeforeLogin && migrationCheckedFor != state.userId) {
                     migrationCheckInProgress = true
+                    WidgetAccessStore.migrateGuestAccessTo(context, state.userId)
                     val hasData = withContext(Dispatchers.IO) { TaskDatabase.hasGuestData(context) }
                     migrationCheckedFor = state.userId
                     if (hasData) showMigrationDialog = true
@@ -365,7 +430,13 @@ fun TimeBoxingApp(
                 tutorialSession = tutorialSession,
                 tutorialGateResolved = tutorialGateResolved,
                 autoTutorialAllowed = !showMigrationDialog && !migrationDecisionPending && !migrationInProgress,
-                allowOpeningAd = openingAdAllowedForLaunch && !showAppAnnouncement,
+                allowOpeningAd = openingAdAllowedForLaunch && !showAppAnnouncement && !proFlow.blocking,
+                adsBlocked = adsBlocked,
+                proEntitlement = entitlement,
+                onOpenPro = { proFlow.openPro(PRO_SETTINGS_ENTRY, true) },
+                onManagePro = managePro,
+                onOpenWidgetLocked = { if (!WidgetAccessStore.isUnlocked(context)) proFlow.openLockedWidget() },
+                onInitialRestoreReady = { restoredAccount = state.userId to migrationReloadKey },
                 onBlockingUiChange = { blockingUi = it },
                 onTutorialGateResolved = { tutorialGateResolvedFor = tutorialOwnerKey },
                 onTutorialSessionChange = { session ->
@@ -377,6 +448,8 @@ fun TimeBoxingApp(
 
     if (
         showAppAnnouncement &&
+        !adsBlocked &&
+        !proFlow.blocking &&
         (authState is AuthState.Guest || authState is AuthState.LoggedIn) &&
         tutorialGateResolved &&
         tutorialSession == null &&
@@ -384,15 +457,12 @@ fun TimeBoxingApp(
         !showMigrationDialog &&
         !migrationDecisionPending
     ) {
-        val uriHandler = LocalUriHandler.current
-        val openFailedMessage = stringResource(R.string.survey_open_failed)
         AppAnnouncementDialog(
             announcement = currentAnnouncement,
             displayCount = announcementDisplayCount,
-            onOpenSurvey = {
-                AppSurveys.open(AppSurveys.FEATURES_URL, uriHandler::openUri).also { opened ->
-                    if (!opened) Toast.makeText(context, openFailedMessage, Toast.LENGTH_SHORT).show()
-                }
+            onPrimaryAction = {
+                proFlow.openPro(PRO_ANNOUNCEMENT_ENTRY, loggedInUserId != null)
+                true
             },
             onDismiss = { source, suppress ->
                 if (suppress) AppAnnouncementStore.suppress(context, currentAnnouncement)
@@ -404,6 +474,7 @@ fun TimeBoxingApp(
             }
         )
     }
+    proFlow.Overlays(billing, billingState, loggedInUserId, effectivePro, proCheckPending)
 }
 
 @Composable
@@ -424,6 +495,12 @@ private fun MainApp(
     tutorialGateResolved: Boolean,
     autoTutorialAllowed: Boolean,
     allowOpeningAd: Boolean,
+    adsBlocked: Boolean,
+    proEntitlement: ProEntitlement,
+    onOpenPro: () -> Unit,
+    onManagePro: () -> Unit,
+    onOpenWidgetLocked: () -> Unit,
+    onInitialRestoreReady: () -> Unit = {},
     onBlockingUiChange: (Boolean) -> Unit,
     onTutorialGateResolved: () -> Unit,
     onTutorialSessionChange: (TutorialSession?) -> Unit
@@ -468,6 +545,7 @@ private fun MainApp(
                 }
             }.getOrDefault(false)
             restoreReady = true
+            onInitialRestoreReady()
             startupTrace?.event("restore.ready")
         }
     }
@@ -645,6 +723,7 @@ private fun MainApp(
     LaunchedEffect(widgetLaunchRequest?.nonce, appState, userId) {
         val request = widgetLaunchRequest ?: return@LaunchedEffect
         val destination = when {
+            request.openWidgetLocked -> "widget_locked"
             request.openTask -> "task"
             request.openAddTask -> "add_task"
             request.openSettings -> "settings"
@@ -657,6 +736,7 @@ private fun MainApp(
                     TodoWidgetUpdater.requestUpdate(context)
                 }
             } else {
+                if (request.openWidgetLocked) onOpenWidgetLocked()
                 if (request.openTodo) appState.selectTab(AppTab.TODO)
                 if (request.openSettings) appState.selectTab(AppTab.SETTINGS)
                 if (request.openAddTask) appState.openNewTaskEditor(date = appState.today)
@@ -749,7 +829,7 @@ private fun MainApp(
             }
         }
     }
-    val todoBannerAdView = if (todoBannerRequested) {
+    val todoBannerAdView = if (todoBannerRequested && !adsBlocked) {
         rememberBannerAdView(
             adUnitId = BuildConfig.ADMOB_TODO_BANNER_AD_UNIT_ID,
             placement = TimeBoxAnalytics.PLACEMENT_TODO_BANNER
@@ -757,11 +837,11 @@ private fun MainApp(
     } else {
         null
     }
-    val settingsBannerAdView = rememberBannerAdView(
+    val settingsBannerAdView = if (!adsBlocked) rememberBannerAdView(
         adUnitId = BuildConfig.ADMOB_SETTINGS_BANNER_AD_UNIT_ID,
         placement = TimeBoxAnalytics.PLACEMENT_SETTINGS_BANNER
-    )
-    val statsBannerAdView = if (statsBannerRequested) {
+    ) else null
+    val statsBannerAdView = if (statsBannerRequested && !adsBlocked) {
         rememberBannerAdView(
             adUnitId = BuildConfig.ADMOB_SETTINGS_BANNER_AD_UNIT_ID,
             placement = TimeBoxAnalytics.PLACEMENT_STATS_BANNER
@@ -872,6 +952,10 @@ private fun MainApp(
                     appSettings = appSettings,
                     onAppSettingsChange = ::updateAppSettings,
                     reminderSettings = reminderSettings,
+                    proEntitlement = proEntitlement,
+                    adsBlocked = adsBlocked,
+                    onOpenPro = onOpenPro,
+                    onManagePro = onManagePro,
                     onReminderSettingsChange = ::updateReminderSettings,
                     onSignIn = { scope.launch { AuthRepository.signInWithGoogle(context) } },
                     onSignOut = { scope.launch { AuthRepository.signOut(context) } },
@@ -922,7 +1006,7 @@ private fun MainApp(
             Big3LimitNotice()
         }
 
-        if (allowOpeningAd && tutorialGateResolved && tutorialSession == null) {
+        if (!adsBlocked && allowOpeningAd && tutorialGateResolved && tutorialSession == null) {
             OpeningNativeAdOverlay()
         }
 

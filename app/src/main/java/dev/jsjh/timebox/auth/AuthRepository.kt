@@ -86,7 +86,7 @@ object AuthRepository {
         _authState.value = AuthState.Guest
     }
 
-    suspend fun signInWithGoogle(context: Context) {
+    suspend fun signInWithGoogle(context: Context, entry: String = "startup") {
         // Remember guest state before launching the account picker.
         hadGuestSessionBeforeLogin = _authState.value is AuthState.Guest
         try {

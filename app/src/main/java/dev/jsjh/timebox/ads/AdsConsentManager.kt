@@ -85,6 +85,10 @@ object AdsConsentManager {
     fun isConsentFlowActive(activity: Activity): Boolean =
         activeFlow?.owner?.get() === activity && !activity.isFinishing && !activity.isDestroyed
 
+    fun cancelPendingConsent(activity: Activity) {
+        if (activeFlow?.owner?.get() === activity) activeFlow = null
+    }
+
     private fun beginFlow(activity: Activity): ConsentFlow? {
         if (activity.isFinishing || activity.isDestroyed || isConsentFlowActive(activity)) return null
         return ConsentFlow(activity).also { activeFlow = it }

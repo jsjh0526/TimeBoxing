@@ -34,9 +34,10 @@ class WidgetLaunchRequestTest {
         assertFalse(request.openSettings)
     }
 
-    @Test fun lockedWidgetOpensSettingsInsteadOfEditor() {
-        val request = parse(WidgetLaunchRequest.settingsIntent(context))
-        assertTrue(request.openSettings)
+    @Test fun lockedWidgetOpensItsOwnSheetInsteadOfSettingsOrEditor() {
+        val request = parse(WidgetLaunchRequest.widgetLockedIntent(context))
+        assertTrue(request.openWidgetLocked)
+        assertFalse(request.openSettings)
         assertFalse(request.openTodo)
         assertFalse(request.openAddTask)
     }
@@ -46,7 +47,8 @@ class WidgetLaunchRequestTest {
             WidgetLaunchRequest.todoIntent(context),
             WidgetLaunchRequest.addTaskIntent(context),
             WidgetLaunchRequest.taskIntent(context, target),
-            WidgetLaunchRequest.settingsIntent(context)
+            WidgetLaunchRequest.settingsIntent(context),
+            WidgetLaunchRequest.widgetLockedIntent(context)
         ).forEach { intent ->
             assertEquals(MainActivity::class.java.name, intent.component?.className)
             listOf(Intent.FLAG_ACTIVITY_NEW_TASK, Intent.FLAG_ACTIVITY_CLEAR_TOP, Intent.FLAG_ACTIVITY_SINGLE_TOP)

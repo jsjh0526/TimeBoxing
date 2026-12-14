@@ -190,7 +190,7 @@ private suspend fun loadTodoWidgetStateOrFallback(context: Context): TodoWidgetS
             tasks = emptyList(),
             incompleteCount = 0,
             totalCount = 0,
-            isUnlocked = false,
+            isUnlocked = dev.jsjh.timebox.billing.ProEntitlementStore.isEffectivePro(context),
             errorMessage = "${e::class.simpleName}: ${e.message}",
             ownerUserId = ActiveUserStore.readUserId(context)
         )
@@ -216,7 +216,7 @@ internal fun TodoWidgetContent(
     if (!state.isUnlocked) {
         LockedWidgetState(
             context = context,
-            action = actionStartActivity(WidgetLaunchRequest.settingsIntent(context))
+            action = actionStartActivity(WidgetLaunchRequest.widgetLockedIntent(context))
         )
         return
     }

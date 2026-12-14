@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,6 +31,9 @@ import dev.jsjh.timebox.ads.OpeningNativeAdGate
 import dev.jsjh.timebox.ads.OpeningNativeAdPreloader
 import dev.jsjh.timebox.analytics.TimeBoxAnalytics
 import dev.jsjh.timebox.auth.initSupabase
+import dev.jsjh.timebox.billing.ProBillingManager
+import dev.jsjh.timebox.billing.ProBillingWorker
+import dev.jsjh.timebox.billing.ProEntitlementStore
 import dev.jsjh.timebox.diagnostics.StartupTrace
 import dev.jsjh.timebox.diagnostics.traceStep
 import dev.jsjh.timebox.feature.root.TimeBoxingApp
@@ -51,6 +55,7 @@ import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
 import com.google.android.gms.ads.MobileAds
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -64,6 +69,8 @@ class MainActivity : ComponentActivity() {
     private var showSystemNavigationBar = false
     private lateinit var appUpdateManager: AppUpdateManager
     private var mobileAdsInitialized = false
+    private var adsAllowed = false
+    private var proFlowBlocking = false
     private var widgetLaunchRequest by mutableStateOf<WidgetLaunchRequest?>(null)
     private var launchedFromWidget = false
     private var appAnnouncementEligible = false
@@ -92,7 +99,7 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(AppLanguage.wrap(newBase))
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) = startupTrace.traceStep("activity.initialize") {
+    override fun onCreate(savedInstanceState: Bundle?) = startupTrace.traceStep<Unit>("activity.initialize") {
         startupTrace.event("activity.create restored=${savedInstanceState != null}")
         setTheme(R.style.Theme_TimeBoxing)
         // Finish native window creation before lifecycle callbacks or SDK workers can touch it.
@@ -122,11 +129,7 @@ class MainActivity : ComponentActivity() {
         showSystemNavigationBar = AppSettingsStore(this).read().showSystemNavigationBar
         enableEdgeToEdgeSafely()
         setTimeBoxContent()
-        startupTrace.traceStep("ads.request_consent") {
-            AdsConsentManager.gatherConsent(this) {
-                initializeMobileAdsIfNeeded()
-            }
-        }
+        ProBillingWorker.schedule(this)
     }
 
     private fun setTimeBoxContent() = startupTrace.traceStep("content.install") {
@@ -144,6 +147,11 @@ class MainActivity : ComponentActivity() {
                         TimeBoxingApp(
                             onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
                             onRequestBatteryOptimizationExemption = ::requestIgnoreBatteryOptimizationsIfNeeded,
+                            onAdsAllowed = ::updateAdsAllowed,
+                            onProFlowBlockingChanged = { blocking ->
+                                proFlowBlocking = blocking
+                                if (!blocking) scheduleExternalFlowCheck()
+                            },
                             onLoginScreenVisible = { visible ->
                                 loginScreenVisible = visible
                                 if (
@@ -220,6 +228,12 @@ class MainActivity : ComponentActivity() {
         }
         appUpdateCheckNeeded = true
         scheduleExternalFlowCheck()
+        lifecycleScope.launch {
+            runCatching { ProBillingManager.get(this@MainActivity).refreshEntitlements() }.onFailure { failure ->
+                if (failure is CancellationException || failure !is Exception) throw failure
+                Log.w("MainActivity", "Pro refresh failed: ${failure.javaClass.simpleName}")
+            }
+        }
     }
 
     override fun onPause() {
@@ -236,6 +250,7 @@ class MainActivity : ComponentActivity() {
 
     private fun traceWidgetEntry(source: String) {
         val destination = when {
+            widgetLaunchRequest?.openWidgetLocked == true -> "widget_locked"
             widgetLaunchRequest?.openTask == true -> "task"
             widgetLaunchRequest?.openAddTask == true -> "add_task"
             widgetLaunchRequest?.openSettings == true -> "settings"
@@ -264,6 +279,10 @@ class MainActivity : ComponentActivity() {
             }
             if (generation != windowFocusGeneration) return@postDelayed
             if (!isWindowReadyForExternalFlow()) return@postDelayed
+            if (proFlowBlocking || ProBillingManager.get(this).hasExternalPurchase(this)) {
+                scheduleExternalFlowCheck()
+                return@postDelayed
+            }
 
             if (OpeningNativeAdGate.isOverlayActive() || AdsConsentManager.isConsentFlowActive(this)) {
                 scheduleExternalFlowCheck()
@@ -359,9 +378,25 @@ class MainActivity : ComponentActivity() {
     private fun isWindowReadyForExternalFlow(): Boolean = isReadyForExternalUi()
 
     private fun initializeMobileAdsIfNeeded() {
-        if (mobileAdsInitialized) return
+        if (mobileAdsInitialized || !adsAllowed || ProEntitlementStore.isEffectivePro(this)) return
         mobileAdsInitialized = true
         MobileAds.initialize(this) {}
+    }
+
+    private fun updateAdsAllowed(allowed: Boolean) {
+        if (adsAllowed == allowed) return
+        adsAllowed = allowed
+        if (!allowed) {
+            AdsConsentManager.cancelPendingConsent(this)
+            if (ProEntitlementStore.isEffectivePro(this)) {
+                OpeningNativeAdGate.disableForCurrentLaunch()
+                OpeningNativeAdPreloader.clear()
+            }
+            return
+        }
+        startupTrace.traceStep("ads.request_consent") {
+            AdsConsentManager.gatherConsent(this, ::initializeMobileAdsIfNeeded)
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {

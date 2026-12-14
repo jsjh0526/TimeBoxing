@@ -103,16 +103,16 @@ class AppAnnouncementDialogTest {
         compose.onNodeWithTag("announcement_suppress").performScrollTo().assertIsOff()
     }
 
-    @Test fun failedSurveyOpeningLeavesTheDialogDismissible() {
+    @Test fun proActionDismissesTheAnnouncementOnlyWhenHandled() {
         var opened = false
         var dismissed: String? = null
         compose.setContent { AppAnnouncementDialog(announcement, 1, { opened }) { source, _ -> dismissed = source } }
-        compose.onNodeWithTag("announcement_survey").performClick()
+        compose.onNodeWithTag("announcement_pro").performClick()
         assertEquals(null, dismissed)
         compose.onNodeWithTag("announcement_close").assertIsDisplayed()
         compose.runOnIdle { opened = true }
-        compose.onNodeWithTag("announcement_survey").performClick()
-        assertEquals("survey", dismissed)
+        compose.onNodeWithTag("announcement_pro").performClick()
+        assertEquals("pro", dismissed)
     }
 
     @Test fun settingsKeepsBothSurveysAndUsesTheApprovedNewUrl() {
@@ -151,7 +151,7 @@ class AppAnnouncementDialogTest {
             compose.onNodeWithTag("announcement_close").assertIsDisplayed()
             listOf("announcement_title", "announcement_message").forEach { nodeTag -> assertFits(nodeTag, compose.onNodeWithTag(nodeTag)) }
             val localized = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) })
-            assertFits("survey button $tag", compose.onNodeWithText(localized.getString(R.string.announcement_take_survey)))
+            assertFits("Pro button $tag", compose.onNodeWithText(localized.getString(R.string.pro_announcement_action)))
             compose.onNodeWithTag("announcement_suppress").performScrollTo().assertIsDisplayed()
             assertFits("suppression $tag", compose.onNodeWithText(localized.getString(R.string.announcement_do_not_show_again)))
             if (tag in listOf("ko", "en", "fa")) saveDialogPreview(tag)

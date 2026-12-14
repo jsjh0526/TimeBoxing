@@ -94,10 +94,14 @@ import dev.jsjh.timebox.ads.AdsConsentManager
 import dev.jsjh.timebox.analytics.TimeBoxAnalytics
 import dev.jsjh.timebox.auth.AuthRepository
 import dev.jsjh.timebox.auth.AuthState
+import dev.jsjh.timebox.auth.ActiveUserStore
+import dev.jsjh.timebox.billing.ProEntitlement
+import dev.jsjh.timebox.billing.ProEntitlementStore
 import dev.jsjh.timebox.data.remote.SyncErrorType
 import dev.jsjh.timebox.data.remote.SyncManager
 import dev.jsjh.timebox.data.remote.SyncState
 import dev.jsjh.timebox.domain.model.StatisticsWeekStart
+import dev.jsjh.timebox.feature.pro.ProSettingsCard
 import dev.jsjh.timebox.notification.ReminderSettings
 import dev.jsjh.timebox.ui.isReadyForExternalUi
 import dev.jsjh.timebox.widget.TodoWidgetUpdater
@@ -115,8 +119,8 @@ private val TextSecondary    = Color(0xFF6A7282)
 private val ButtonText       = Color(0xFFD1D5DC)
 
 private const val NOTICE_URL = "https://debonair-approval-27a.notion.site/TimeBox-353a223f3eb38026b1f4ea3b9457d251"
-private const val TERMS_URL = "https://debonair-approval-27a.notion.site/TimeBox-354a223f3eb3801dade1c5fc23d587e2"
-private const val PRIVACY_URL = "https://debonair-approval-27a.notion.site/TimeBox-353a223f3eb380979595cbbfb50fa400"
+internal const val TERMS_URL = "https://debonair-approval-27a.notion.site/TimeBox-354a223f3eb3801dade1c5fc23d587e2"
+internal const val PRIVACY_URL = "https://debonair-approval-27a.notion.site/TimeBox-353a223f3eb380979595cbbfb50fa400"
 private const val CONTACT_EMAIL = "jsjh.dev@gmail.com"
 
 @Composable
@@ -130,7 +134,11 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onSyncNow: () -> Unit,
     onRefreshStatus: (String) -> Unit = {},
-    onOpenTutorial: () -> Unit = {}
+    onOpenTutorial: () -> Unit = {},
+    proEntitlement: ProEntitlement = ProEntitlement.Free,
+    adsBlocked: Boolean = false,
+    onOpenPro: () -> Unit = {},
+    onManagePro: () -> Unit = {}
 ) {
     val authState by AuthRepository.authState.collectAsState()
     val syncState by SyncManager.state.collectAsState()
@@ -159,6 +167,8 @@ fun SettingsScreen(
                 Text(stringResource(R.string.settings_subtitle), style = TextStyle(color = TextSecondary, fontSize = 14.sp, lineHeight = 21.sp))
             }
         }
+
+        item { ProSettingsCard(proEntitlement, onOpenPro, onManagePro) }
 
         item {
             SectionCard(title = stringResource(R.string.settings_sync), icon = { MaterialSettingsIcon(SettingsIcon.Sync, Green) }) {
@@ -225,13 +235,9 @@ fun SettingsScreen(
             }
         }
 
-        item {
-            WidgetAccessCard()
-        }
+        if (!adsBlocked) item { WidgetAccessCard() }
 
-        item {
-            SupportAdCard()
-        }
+        if (!adsBlocked) item { SupportAdCard() }
 
         item {
             SectionCard(title = stringResource(R.string.settings_app), icon = { MaterialSettingsIcon(SettingsIcon.Display, Accent) }) {
@@ -322,7 +328,7 @@ fun SettingsScreen(
                     context.startActivity(Intent(context, OssLicensesMenuActivity::class.java))
                 })
                 SettingsMenuRow(stringResource(R.string.settings_version), "TimeBox v${BuildConfig.VERSION_NAME}", SettingsIcon.Info, showChevron = false, showDivider = false)
-                if (AdsConsentManager.privacyOptionsRequired) {
+                if (!adsBlocked && AdsConsentManager.privacyOptionsRequired) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Box(modifier = Modifier.fillMaxWidth().height(0.7.dp).background(CardBorder))
                     Spacer(modifier = Modifier.height(12.dp))
@@ -358,7 +364,7 @@ private fun SupportAdCard() {
     var isLoading by remember { mutableStateOf(false) }
 
     fun loadAd() {
-        if (!AdsConsentManager.canRequestAds || adUnitId.isBlank() || isLoading || rewardedAd != null) return
+        if (ProEntitlementStore.isEffectivePro(context) || !AdsConsentManager.canRequestAds || adUnitId.isBlank() || isLoading || rewardedAd != null) return
         isLoading = true
         RewardedAd.load(
             context,
@@ -419,7 +425,7 @@ private fun SupportAdCard() {
             icon = { MaterialSettingsIcon(SettingsIcon.Support, buttonIconColor, 18) },
             onClick = {
                 val ad = rewardedAd
-                if (activity == null || !activity.isReadyForExternalUi() || AdsConsentManager.isConsentFlowActive(activity)) {
+                if (ProEntitlementStore.isEffectivePro(context) || activity == null || !activity.isReadyForExternalUi() || AdsConsentManager.isConsentFlowActive(activity)) {
                     Toast.makeText(context, unavailableMessage, Toast.LENGTH_SHORT).show()
                     return@ActionButton
                 }
@@ -476,7 +482,11 @@ private fun SupportAdCard() {
 }
 
 @Composable
-private fun WidgetAccessCard() {
+internal fun WidgetAccessCard(
+    lockedSheet: Boolean = false,
+    onPro: (Boolean) -> Unit = {},
+    onUnlocked: () -> Unit = {}
+) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val adUnitId = BuildConfig.ADMOB_WIDGET_REWARDED_AD_UNIT_ID
@@ -504,7 +514,7 @@ private fun WidgetAccessCard() {
     val isUnlocked = remainingMillis > 0L
 
     fun loadAd() {
-        if (!AdsConsentManager.canRequestAds || adUnitId.isBlank() || isLoading || rewardedAd != null || !WidgetAccessStore.canExtend(context)) return
+        if (ProEntitlementStore.isEffectivePro(context) || !AdsConsentManager.canRequestAds || adUnitId.isBlank() || isLoading || rewardedAd != null || !WidgetAccessStore.canExtend(context)) return
         isLoading = true
         RewardedAd.load(
             context,
@@ -557,7 +567,7 @@ private fun WidgetAccessCard() {
             Toast.makeText(context, unavailableMessage, Toast.LENGTH_SHORT).show()
             return@LaunchedEffect
         }
-        if (!hostActivity.isReadyForExternalUi() || AdsConsentManager.isConsentFlowActive(hostActivity)) {
+        if (ProEntitlementStore.isEffectivePro(context) || !hostActivity.isReadyForExternalUi() || AdsConsentManager.isConsentFlowActive(hostActivity)) {
             showWhenLoaded = false
             return@LaunchedEffect
         }
@@ -597,13 +607,15 @@ private fun WidgetAccessCard() {
                 loadAd()
             }
         }
+        val rewardOwner = ActiveUserStore.readUserId(context)
         ad.show(hostActivity) {
             TimeBoxAnalytics.rewardedAdEarned(TimeBoxAnalytics.PLACEMENT_WIDGET_REWARDED)
-            WidgetAccessStore.extendByReward(context)
+            WidgetAccessStore.extendByReward(context, rewardOwner)
             TimeBoxAnalytics.widgetAccessExtended()
             refreshKey++
             TodoWidgetUpdater.requestUpdate(context)
             Toast.makeText(context, unlockedMessage, Toast.LENGTH_SHORT).show()
+            onUnlocked()
         }
     }
 
@@ -619,6 +631,28 @@ private fun WidgetAccessCard() {
         stringResource(R.string.settings_widget_expired)
     }
     val buttonIconColor = if (buttonEnabled) Color.White else TextSecondary
+
+    val rewardClick: () -> Unit = {
+        if (lockedSheet) TimeBoxAnalytics.widgetLockedAction("rewarded_ad", rewardedAd != null)
+        if (activity == null || !buttonEnabled) {
+            Toast.makeText(context, unavailableMessage, Toast.LENGTH_SHORT).show()
+        } else {
+            showWhenLoaded = true
+            if (rewardedAd == null) {
+                loadAd()
+                Toast.makeText(context, loadingMessage, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    if (lockedSheet) {
+        androidx.compose.material3.Button(onClick = { onPro(rewardedAd != null) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.pro_widget_open))
+        }
+        androidx.compose.material3.OutlinedButton(onClick = rewardClick, enabled = !showWhenLoaded, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.pro_widget_watch_ad))
+        }
+        return
+    }
 
     SectionCard(title = stringResource(R.string.settings_widget_title), icon = { MaterialSettingsIcon(SettingsIcon.Widget, Accent) }) {
         Text(
@@ -650,17 +684,7 @@ private fun WidgetAccessCard() {
             filled = true,
             enabled = buttonEnabled,
             icon = { MaterialSettingsIcon(SettingsIcon.Widget, buttonIconColor, 18) },
-            onClick = {
-                if (activity == null) {
-                    Toast.makeText(context, unavailableMessage, Toast.LENGTH_SHORT).show()
-                    return@ActionButton
-                }
-                showWhenLoaded = true
-                if (rewardedAd == null) {
-                    loadAd()
-                    Toast.makeText(context, loadingMessage, Toast.LENGTH_SHORT).show()
-                }
-            }
+            onClick = rewardClick
         )
     }
 }
