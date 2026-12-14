@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import androidx.core.content.edit
 import com.google.android.play.core.review.ReviewManagerFactory
+import dev.jsjh.timebox.analytics.TimeBoxAnalytics
 import dev.jsjh.timebox.ui.isReadyForExternalUi
 import dev.jsjh.timebox.ui.runWhenWindowReady
 import java.util.concurrent.TimeUnit
@@ -26,7 +27,7 @@ object InAppReviewPrompter {
         }
     }
 
-    fun requestIfEligible(activity: Activity, canLaunch: () -> Boolean = { true }) {
+    fun requestIfEligible(activity: Activity, achievement: String, canLaunch: () -> Boolean = { true }) {
         if (requestedThisProcess) return
         if (!activity.isReadyForExternalUi() || !canLaunch()) return
         val now = System.currentTimeMillis()
@@ -61,6 +62,7 @@ object InAppReviewPrompter {
                     runCatching {
                         reviewManager.launchReviewFlow(activity, reviewInfo)
                     }.onSuccess {
+                        TimeBoxAnalytics.inAppReviewRequested(achievement)
                         prefs.edit { putLong(KEY_LAST_REVIEW_REQUEST_AT, now) }
                     }.onFailure {
                         requestedThisProcess = false

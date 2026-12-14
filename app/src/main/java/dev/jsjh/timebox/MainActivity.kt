@@ -79,7 +79,8 @@ class MainActivity : ComponentActivity() {
     private var normalUpdatePromptAttempted = false
     private var appUpdateFlowInProgress = false
     private var pendingImmediateUpdateInfo: AppUpdateInfo? = null
-    private var reviewRequestPending = false
+    private var pendingReviewAchievement: String? = null
+    private var syncFailedThisSession = false
     private var windowFocusGeneration = 0
     private var scheduledExternalFlowGeneration: Int? = null
     private val startupTrace = StartupTrace()
@@ -130,6 +131,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdgeSafely()
         setTimeBoxContent()
         ProBillingWorker.schedule(this)
+        lifecycleScope.launch {
+            dev.jsjh.timebox.data.remote.SyncManager.state.collect {
+                if (it is dev.jsjh.timebox.data.remote.SyncState.Error) syncFailedThisSession = true
+            }
+        }
     }
 
     private fun setTimeBoxContent() = startupTrace.traceStep("content.install") {
@@ -152,16 +158,12 @@ class MainActivity : ComponentActivity() {
                                 proFlowBlocking = blocking
                                 if (!blocking) scheduleExternalFlowCheck()
                             },
+                            onReviewAchievement = { achievement ->
+                                pendingReviewAchievement = achievement
+                                scheduleExternalFlowCheck()
+                            },
                             onLoginScreenVisible = { visible ->
                                 loginScreenVisible = visible
-                                if (
-                                    !visible &&
-                                    !launchedFromWidget &&
-                                    !appAnnouncementEligible
-                                ) {
-                                    reviewRequestPending = true
-                                    scheduleExternalFlowCheck()
-                                }
                                 if (visible) {
                                     OpeningNativeAdGate.disableForCurrentLaunch()
                                     OpeningNativeAdPreloader.clear()
@@ -325,7 +327,7 @@ class MainActivity : ComponentActivity() {
 
             if (updateInProgress || (updateAvailable && immediateAllowed && !normalUpdatePromptAttempted)) {
                 if (updateAvailable) normalUpdatePromptAttempted = true
-                reviewRequestPending = false
+                pendingReviewAchievement = null
                 pendingImmediateUpdateInfo = appUpdateInfo
                 scheduleExternalFlowCheck()
             } else {
@@ -338,7 +340,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestReviewIfPending() {
-        if (!reviewRequestPending || appUpdateCheckNeeded) return
+        val achievement = pendingReviewAchievement ?: return
+        if (syncFailedThisSession) {
+            pendingReviewAchievement = null
+            return
+        }
+        if (appUpdateCheckNeeded || proFlowBlocking || ProBillingManager.get(this).hasExternalPurchase(this)) return
         if (appUpdateInfoRequestInFlight || appUpdateFlowInProgress || pendingImmediateUpdateInfo != null) return
         if (!isWindowReadyForExternalFlow()) return
 
@@ -347,9 +354,9 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        reviewRequestPending = false
-        InAppReviewPrompter.requestIfEligible(this) {
-            !loginScreenVisible && !OpeningNativeAdGate.isOverlayActive() &&
+        pendingReviewAchievement = null
+        InAppReviewPrompter.requestIfEligible(this, achievement) {
+            !syncFailedThisSession && !loginScreenVisible && !proFlowBlocking && !OpeningNativeAdGate.isOverlayActive() &&
                 !AdsConsentManager.isConsentFlowActive(this) && !appUpdateCheckNeeded &&
                 !appUpdateInfoRequestInFlight && !appUpdateFlowInProgress && pendingImmediateUpdateInfo == null
         }

@@ -54,7 +54,7 @@ object TimeBoxAnalytics {
         source: String,
         isBig3: Boolean,
         isTutorial: Boolean
-    ) {
+    ): Int {
         log(
             if (completed) "task_completed" else "task_reopened",
             "source" to source,
@@ -62,11 +62,13 @@ object TimeBoxAnalytics {
             "is_tutorial" to isTutorial
         )
         if (completed) {
-            meaningfulActiveDay("task_completed")
+            val activeDays = if (isTutorial) 0 else meaningfulActiveDay("task_completed")
             if (isTutorial) {
                 log("tutorial_task_completed", "source" to source)
             }
+            return activeDays
         }
+        return 0
     }
 
     fun timeboxScheduled(source: String, durationMinutes: Int) {
@@ -161,6 +163,16 @@ object TimeBoxAnalytics {
 
     fun widgetLockedAction(action: String, adReady: Boolean) =
         log("widget_locked_action", "action" to action, "ad_ready" to adReady)
+
+    fun inAppReviewRequested(achievement: String) = log("in_app_review_requested", "trigger" to achievement)
+
+    fun loginScreenViewed() = log("login_screen_viewed", "entry_point" to "startup")
+
+    fun signInStarted(entry: String) = log("login_started", "entry_point" to entry)
+
+    fun signInFinished(entry: String, outcome: String) = log("login_$outcome", "entry_point" to entry)
+
+    fun guestSelected() = log("guest_selected", "entry_point" to "startup")
 
     fun adLoadResult(placement: String, loaded: Boolean, errorCode: Int? = null) = log(
         "ad_load_result",
@@ -295,16 +307,18 @@ object TimeBoxAnalytics {
         }
     }
 
-    private fun meaningfulActiveDay(firstAction: String) {
-        val context = applicationContext ?: return
-        if (analytics == null) return
+    private fun meaningfulActiveDay(firstAction: String): Int {
+        val context = applicationContext ?: return 0
+        if (analytics == null) return 0
         val today = LocalDate.now()
         val key = "${MEANINGFUL_ACTIVE_DAY_KEY}_${if (BuildConfig.DEBUG) "debug" else "release"}"
-        synchronized(this) {
+        return synchronized(this) {
             val preferences = context.getSharedPreferences(MILESTONE_PREFERENCES, Context.MODE_PRIVATE)
             val previousDate = preferences.getString(key, null)
                 ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            if (previousDate == today) return
+            val countKey = "${key}_count"
+            val count = preferences.getInt(countKey, if (previousDate == null) 0 else 1)
+            if (previousDate == today) return@synchronized count
             val daysSincePrevious = previousDate
                 ?.let { ChronoUnit.DAYS.between(it, today) }
                 ?.takeIf { it >= 0L }
@@ -313,7 +327,9 @@ object TimeBoxAnalytics {
                 "first_action" to firstAction,
                 "days_since_previous" to daysSincePrevious
             )
-            preferences.edit().putString(key, today.toString()).apply()
+            val updatedCount = (count.toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            preferences.edit().putString(key, today.toString()).putInt(countKey, updatedCount).apply()
+            updatedCount
         }
     }
 

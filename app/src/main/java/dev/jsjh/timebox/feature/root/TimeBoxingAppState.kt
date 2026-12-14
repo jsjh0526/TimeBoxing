@@ -38,6 +38,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 internal const val MaxConcurrentTimeBlocks = 5
 internal const val ScheduleLimitMessageToken = "schedule_limit"
@@ -96,6 +98,8 @@ class TimeBoxingAppState(
         private set
     var big3LimitNoticeCount by mutableStateOf(0)
         private set
+    private val _reviewAchievements = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    internal val reviewAchievements = _reviewAchievements.asSharedFlow()
 
     init {
         refreshAll()
@@ -183,15 +187,23 @@ class TimeBoxingAppState(
         scope.launch {
             val currentTask = repository.getTask(date, taskId)
             repository.toggleCompleted(date, taskId)
-            if (currentTask != null) {
+            val activeDays = if (currentTask != null) {
                 TimeBoxAnalytics.taskCompleted(
                     completed = !currentTask.isCompleted,
                     source = currentTask.source.name.lowercase(Locale.ROOT),
                     isBig3 = currentTask.isBig3,
                     isTutorial = currentTask.isTutorialSeed()
                 )
-            }
+            } else 0
             refreshAllNow()
+            if (currentTask != null && !currentTask.isCompleted && !currentTask.isTutorialSeed() && date == today) {
+                val achievement = when {
+                    currentTask.isBig3 && hasCompletedBig3(todayTasks) -> "big3_completed"
+                    currentTask.schedule != null && activeDays == 3 -> "third_active_day"
+                    else -> null
+                }
+                achievement?.let { _reviewAchievements.tryEmit(it) }
+            }
         }
     }
 
@@ -583,6 +595,9 @@ class TimeBoxingAppState(
         }
     }
 }
+
+internal fun hasCompletedBig3(tasks: List<DailyTask>): Boolean =
+    tasks.filter { it.isBig3 && !it.isTutorialSeed() }.let { it.size == 3 && it.all(DailyTask::isCompleted) }
 
 private fun exceedsMaxConcurrentTimeBlocks(
     tasks: List<DailyTask>,

@@ -15,6 +15,9 @@ object ActiveUserStore {
         writeUserId(context, GUEST_USER_ID)
     }
 
+    fun hasGuestSession(context: Context): Boolean = context.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_USER_ID, null) == GUEST_USER_ID
+
     fun clear(context: Context) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

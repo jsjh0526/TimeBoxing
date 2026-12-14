@@ -155,6 +155,7 @@ fun TimeBoxingApp(
     onRequestBatteryOptimizationExemption: () -> Unit = {},
     onAdsAllowed: (Boolean) -> Unit = {},
     onProFlowBlockingChanged: (Boolean) -> Unit = {},
+    onReviewAchievement: (String) -> Unit = {},
     onLoginScreenVisible: (Boolean) -> Unit = {},
     initialShowSystemNavigationBar: Boolean = false,
     onSystemNavigationBarPreferenceChange: (Boolean) -> Unit = {},
@@ -251,6 +252,7 @@ fun TimeBoxingApp(
     }
 
     LaunchedEffect(loginScreenVisible) {
+        if (loginScreenVisible) TimeBoxAnalytics.loginScreenViewed()
         onLoginScreenVisible(loginScreenVisible)
     }
 
@@ -348,6 +350,7 @@ fun TimeBoxingApp(
             onOpenPro = { proFlow.openPro(PRO_SETTINGS_ENTRY, false) },
             onManagePro = managePro,
             onOpenWidgetLocked = { if (!WidgetAccessStore.isUnlocked(context)) proFlow.openLockedWidget() },
+            onReviewAchievement = onReviewAchievement,
             onBlockingUiChange = { blockingUi = it },
             onTutorialGateResolved = { tutorialGateResolvedFor = tutorialOwnerKey },
             onTutorialSessionChange = { session ->
@@ -436,6 +439,7 @@ fun TimeBoxingApp(
                 onOpenPro = { proFlow.openPro(PRO_SETTINGS_ENTRY, true) },
                 onManagePro = managePro,
                 onOpenWidgetLocked = { if (!WidgetAccessStore.isUnlocked(context)) proFlow.openLockedWidget() },
+                onReviewAchievement = onReviewAchievement,
                 onInitialRestoreReady = { restoredAccount = state.userId to migrationReloadKey },
                 onBlockingUiChange = { blockingUi = it },
                 onTutorialGateResolved = { tutorialGateResolvedFor = tutorialOwnerKey },
@@ -500,6 +504,7 @@ private fun MainApp(
     onOpenPro: () -> Unit,
     onManagePro: () -> Unit,
     onOpenWidgetLocked: () -> Unit,
+    onReviewAchievement: (String) -> Unit,
     onInitialRestoreReady: () -> Unit = {},
     onBlockingUiChange: (Boolean) -> Unit,
     onTutorialGateResolved: () -> Unit,
@@ -615,6 +620,9 @@ private fun MainApp(
         TodoTaskOrderStore(context, userId)
     }
     val appState = rememberTimeBoxingAppState(repository, appToday, todoOrderStore, startupTrace)
+    LaunchedEffect(appState, tutorialSession) {
+        if (tutorialSession == null) appState.reviewAchievements.collect(onReviewAchievement)
+    }
     DisposableEffect(appState, appState.editorDraft != null) {
         onBlockingUiChange(appState.editorDraft != null)
         onDispose { onBlockingUiChange(false) }
@@ -957,7 +965,7 @@ private fun MainApp(
                     onOpenPro = onOpenPro,
                     onManagePro = onManagePro,
                     onReminderSettingsChange = ::updateReminderSettings,
-                    onSignIn = { scope.launch { AuthRepository.signInWithGoogle(context) } },
+                    onSignIn = { scope.launch { AuthRepository.signInWithGoogle(context, "settings") } },
                     onSignOut = { scope.launch { AuthRepository.signOut(context) } },
                     onSyncNow = {
                         scope.launch {

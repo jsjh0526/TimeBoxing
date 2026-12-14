@@ -3,9 +3,11 @@ package dev.jsjh.timebox.auth
 import android.content.Context
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import dev.jsjh.timebox.R
+import dev.jsjh.timebox.analytics.TimeBoxAnalytics
 import dev.jsjh.timebox.data.remote.SyncScheduler
 import dev.jsjh.timebox.diagnostics.StartupTrace
 import dev.jsjh.timebox.diagnostics.traceStep
@@ -16,6 +18,7 @@ import io.github.jan.supabase.auth.user.UserInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CancellationException
 
 private const val GOOGLE_WEB_CLIENT_ID = "933064419635-kvv46puq64ec0jgc3usidd0a5jekn1jc.apps.googleusercontent.com"
 
@@ -48,9 +51,7 @@ object AuthRepository {
             }
 
             if (!hasSession) {
-                ActiveUserStore.clear(context)
-                _authState.value = AuthState.SignedOut
-                startupTrace?.event("auth.result state=signed_out")
+                restoreWithoutSession(context, startupTrace)
                 return
             }
 
@@ -69,26 +70,34 @@ object AuthRepository {
                 _authState.value = nextState
                 startupTrace?.event("auth.result state=logged_in")
             } else {
-                ActiveUserStore.clear(context)
-                _authState.value = AuthState.SignedOut
-                startupTrace?.event("auth.result state=signed_out")
+                restoreWithoutSession(context, startupTrace)
             }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             startupTrace?.event("auth.restore_fallback errorType=${error.javaClass.simpleName}")
-            ActiveUserStore.clear(context)
-            _authState.value = AuthState.SignedOut
+            restoreWithoutSession(context, startupTrace)
         }
+    }
+
+    private fun restoreWithoutSession(context: Context, startupTrace: StartupTrace?) {
+        val guest = ActiveUserStore.hasGuestSession(context)
+        if (!guest) ActiveUserStore.clear(context)
+        _authState.value = if (guest) AuthState.Guest else AuthState.SignedOut
+        startupTrace?.event(if (guest) "auth.result state=guest" else "auth.result state=signed_out")
     }
 
     fun continueAsGuest(context: Context) {
         hadGuestSessionBeforeLogin = false
         ActiveUserStore.saveGuest(context)
         _authState.value = AuthState.Guest
+        TimeBoxAnalytics.guestSelected()
     }
 
     suspend fun signInWithGoogle(context: Context, entry: String = "startup") {
         // Remember guest state before launching the account picker.
         hadGuestSessionBeforeLogin = _authState.value is AuthState.Guest
+        TimeBoxAnalytics.signInStarted(entry)
         try {
             val credentialManager = CredentialManager.create(context)
             val googleIdOption = GetGoogleIdOption.Builder()
@@ -116,13 +125,21 @@ object AuthRepository {
             val nextState = user.toAuthState()
             ActiveUserStore.saveLoggedIn(context, nextState.userId)
             _authState.value = nextState
+            TimeBoxAnalytics.signInFinished(entry, "succeeded")
+        } catch (e: CancellationException) {
+            hadGuestSessionBeforeLogin = false
+            TimeBoxAnalytics.signInFinished(entry, "cancelled")
+            throw e
         } catch (e: Exception) {
             val message = e.message.orEmpty()
+            val cancelled = e is GetCredentialCancellationException || message.contains("cancel", ignoreCase = true)
+            TimeBoxAnalytics.signInFinished(entry, if (cancelled) "cancelled" else "failed")
             if (hadGuestSessionBeforeLogin) {
+                hadGuestSessionBeforeLogin = false
                 _authState.value = AuthState.Guest
                 return
             }
-            if (message.contains("cancel", ignoreCase = true)) {
+            if (cancelled) {
                 hadGuestSessionBeforeLogin = false
                 _authState.value = AuthState.SignedOut
                 return
