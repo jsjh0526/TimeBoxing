@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pro_title">TimeBox Pro</string>
-    <string name="pro_headline">방해 없는 몰입, TimeBox Pro</string>
     <string name="pro_subtitle">기본 타임박싱과 주간 통계는 계속 무료예요. 광고 없이, 위젯은 7일 연장 없이 상시 써보세요.</string>
     <string name="pro_benefit_ads">앱 내 모든 배너·보상형 광고 완전 제거</string>
-    <string name="pro_benefit_widgets">홈 화면 위젯 상시 사용 (7일마다 연장할 필요 없음)</string>
-    <string name="pro_benefit_support">1인 개발자의 TimeBox 지속 개선 응원</string>
+    <string name="pro_benefit_widgets">홈 화면 위젯 상시 사용</string>
+    <string name="pro_benefit_updates">지속적인 PRO 기능 개선</string>
+    <string name="pro_benefit_support">1인 개발자에게 큰 힘이 됩니다!</string>
     <string name="pro_monthly">월간</string>
-    <string name="pro_annual">연간 (추천)</string>
-    <string name="pro_annual_discount">연간 (추천 · %1$d%% 할인)</string>
+    <string name="pro_annual">연간</string>
+    <string name="pro_annual_discount">%1$d%% 할인</string>
     <string name="pro_lifetime">평생권 (1회 결제)</string>
     <string name="pro_monthly_price">%1$s / 월</string>
     <string name="pro_annual_price">%1$s / 년</string>
@@ -53,5 +53,5 @@
     <string name="pro_widget_watch_ad">광고 보고 7일 무료 연장</string>
     <string name="pro_announcement_title">TimeBox Pro가 추가되었어요</string>
     <string name="pro_announcement_action">Pro 살펴보기</string>
-    <string name="pro_announcement_message">기존의 모든 무료 기능(브레인덤프·Big 3·시간표·주간 통계)은 그대로 무료로 유지됩니다.\n\n광고 없이 쾌적하게 쓰고 연장 없이 홈 화면 위젯을 상시 사용하고 싶은 분들을 위해 선택형 TimeBox Pro(월간·연간 첫 구독 7일 무료 체험 · 1회 평생권)를 준비했습니다.</string>
+    <string name="pro_announcement_message">기존 기능은 그대로 무료예요.\n\n광고 없이, 위젯도 연장 없이 편하게 쓰고 싶다면 TimeBox Pro를 만나보세요. (첫 구독 7일 무료 체험)</string>
 </resources>

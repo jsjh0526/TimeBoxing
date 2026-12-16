@@ -3,9 +3,6 @@ package dev.jsjh.timebox.feature.pro
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -114,19 +111,20 @@ internal fun ProFlow.Overlays(
     }
     LaunchedEffect(effectivePro) { if (effectivePro) closeLockedWidget() }
     when {
-        loginPromptEntry != null -> AlertDialog(
-            onDismissRequest = ::closeLoginPrompt,
-            title = { Text(stringResource(R.string.pro_title)) },
-            text = { Text(stringResource(R.string.pro_login_required)) },
-            confirmButton = { TextButton(onClick = {
+        loginPromptEntry != null -> ProDialog(
+            title = stringResource(R.string.pro_title),
+            text = stringResource(R.string.pro_login_required),
+            confirmLabel = stringResource(R.string.settings_sign_in_google),
+            onConfirm = {
                 val origin = beginLogin()
                 if (origin != null) scope.launch {
                     try { AuthRepository.signInWithGoogle(activity ?: context, origin) } finally {
                         if (AuthRepository.authState.value !is AuthState.LoggedIn) cancelLogin()
                     }
                 }
-            }) { Text(stringResource(R.string.settings_sign_in_google)) } },
-            dismissButton = { TextButton(onClick = ::closeLoginPrompt) { Text(stringResource(R.string.pro_close)) } }
+            },
+            dismissLabel = stringResource(R.string.pro_close),
+            onDismiss = ::closeLoginPrompt
         )
         entry != null && loggedInUserId != null -> ProPaywallSheet(
             state = billingState,

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pro_title">TimeBox Pro</string>
-    <string name="pro_headline">Enfoque sin distracciones — TimeBox Pro</string>
     <string name="pro_subtitle">El timeboxing básico y las estadísticas semanales siguen siendo gratis. Elimina anuncios y usa el widget siempre sin renovaciones cada 7 días.</string>
     <string name="pro_benefit_ads">Sin anuncios ni banners en toda la app</string>
-    <string name="pro_benefit_widgets">Acceso ilimitado al widget de inicio (sin renovaciones cada 7 días)</string>
-    <string name="pro_benefit_support">Apoya el desarrollo independiente de TimeBox</string>
+    <string name="pro_benefit_widgets">Acceso ilimitado al widget de inicio</string>
+    <string name="pro_benefit_updates">Mejoras continuas de las funciones Pro</string>
+    <string name="pro_benefit_support">¡Es una gran ayuda para un desarrollador independiente!</string>
     <string name="pro_monthly">Mensual</string>
-    <string name="pro_annual">Anual (Recomendado)</string>
-    <string name="pro_annual_discount">Anual (Recomendado · %1$d%% dto.)</string>
+    <string name="pro_annual">Anual</string>
+    <string name="pro_annual_discount">%1$d%% dto.</string>
     <string name="pro_lifetime">De por vida (Pago único)</string>
     <string name="pro_monthly_price">%1$s / mes</string>
     <string name="pro_annual_price">%1$s / año</string>
@@ -53,5 +53,5 @@
     <string name="pro_widget_watch_ad">Ver anuncio por 7 días gratis</string>
     <string name="pro_announcement_title">Novedad: TimeBox Pro</string>
     <string name="pro_announcement_action">Ver Pro</string>
-    <string name="pro_announcement_message">Todas las funciones actuales (Brain Dump, Big 3, horario y estadísticas semanales) siguen siendo gratis.\n\nSi prefieres usar TimeBox sin anuncios y con acceso ilimitado al widget sin renovaciones, ya puedes elegir TimeBox Pro (mensual o anual con 7 días de prueba gratis, o pago único).</string>
+    <string name="pro_announcement_message">Todas las funciones actuales siguen siendo gratis.\n\nSi quieres usar TimeBox sin anuncios y el widget sin renovaciones, descubre TimeBox Pro. (7 días gratis en tu primera suscripción)</string>
 </resources>

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pro_title">TimeBox Pro</string>
-    <string name="pro_headline">Focus without distractions — TimeBox Pro</string>
     <string name="pro_subtitle">Core timeboxing and weekly stats stay free forever. Go ad-free and use the home widget anytime without 7-day renewals.</string>
     <string name="pro_benefit_ads">Remove all banner and rewarded ads</string>
-    <string name="pro_benefit_widgets">Unlimited home screen widget access (no 7-day renewals)</string>
-    <string name="pro_benefit_support">Support ongoing indie development of TimeBox</string>
+    <string name="pro_benefit_widgets">Unlimited home screen widget access</string>
+    <string name="pro_benefit_updates">Continuous Pro feature improvements</string>
+    <string name="pro_benefit_support">It means a lot to a solo developer!</string>
     <string name="pro_monthly">Monthly</string>
-    <string name="pro_annual">Annual (Recommended)</string>
-    <string name="pro_annual_discount">Annual (Best Value · Save %1$d%%)</string>
+    <string name="pro_annual">Annual</string>
+    <string name="pro_annual_discount">Save %1$d%%</string>
     <string name="pro_lifetime">Lifetime (One-time)</string>
     <string name="pro_monthly_price">%1$s / mo</string>
     <string name="pro_annual_price">%1$s / yr</string>
@@ -53,5 +53,5 @@
     <string name="pro_widget_watch_ad">Watch Ad for 7 Free Days</string>
     <string name="pro_announcement_title">Introducing TimeBox Pro</string>
     <string name="pro_announcement_action">View Pro</string>
-    <string name="pro_announcement_message">All existing features—Brain Dump, Big 3, 24h Timetable, and Weekly Stats—remain free as promised.\n\nIf you\'d like an ad-free experience and unlimited home widget access without 7-day renewals, optional TimeBox Pro is now available (Monthly or Annual with a 7-day free trial, or one-time Lifetime).</string>
+    <string name="pro_announcement_message">All existing features stay free.\n\nIf you\'d like TimeBox without ads and the home widget without renewals, meet TimeBox Pro. (7-day free trial on your first subscription)</string>
 </resources>

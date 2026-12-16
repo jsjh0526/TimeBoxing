@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pro_title">TimeBox Pro</string>
-    <string name="pro_headline">Fokus ohne Ablenkung – TimeBox Pro</string>
     <string name="pro_subtitle">Basis-Timeboxing und Wochenstatistiken bleiben dauerhaft kostenlos. Nutze TimeBox werbefrei und das Widget jederzeit ohne 7-Tage-Verlängerung.</string>
     <string name="pro_benefit_ads">Alle Banner- und Werbeanzeigen vollständig entfernen</string>
-    <string name="pro_benefit_widgets">Unbegrenzter Zugriff auf das Homescreen-Widget (keine 7-Tage-Verlängerung)</string>
-    <string name="pro_benefit_support">Unterstütze die Weiterentwicklung von TimeBox</string>
+    <string name="pro_benefit_widgets">Unbegrenzter Zugriff auf das Homescreen-Widget</string>
+    <string name="pro_benefit_updates">Laufende Verbesserungen der Pro-Funktionen</string>
+    <string name="pro_benefit_support">Das hilft einem Solo-Entwickler sehr!</string>
     <string name="pro_monthly">Monatlich</string>
-    <string name="pro_annual">Jährlich (Empfohlen)</string>
-    <string name="pro_annual_discount">Jährlich (Empfohlen · %1$d%% sparen)</string>
+    <string name="pro_annual">Jährlich</string>
+    <string name="pro_annual_discount">%1$d%% sparen</string>
     <string name="pro_lifetime">Lebenslang (Einmalkauf)</string>
     <string name="pro_monthly_price">%1$s / Monat</string>
     <string name="pro_annual_price">%1$s / Jahr</string>
@@ -53,5 +53,5 @@
     <string name="pro_widget_watch_ad">Anzeige für 7 Tage ansehen</string>
     <string name="pro_announcement_title">Neu: TimeBox Pro</string>
     <string name="pro_announcement_action">Pro ansehen</string>
-    <string name="pro_announcement_message">Alle bisherigen Funktionen (Brain Dump, Big 3, Zeitplan, Wochenstatistik) bleiben wie versprochen kostenlos.\n\nFür alle, die TimeBox komplett werbefrei und mit Widget ohne 7-Tage-Verlängerung nutzen möchten, gibt es jetzt optional TimeBox Pro (Monatlich oder Jährlich mit 7 Tagen kostenlosem Test, oder Einmalkauf).</string>
+    <string name="pro_announcement_message">Alle bisherigen Funktionen bleiben kostenlos.\n\nWenn du TimeBox ohne Werbung und das Widget ohne Verlängerung nutzen möchtest, entdecke TimeBox Pro. (7 Tage kostenlos beim ersten Abo)</string>
 </resources>

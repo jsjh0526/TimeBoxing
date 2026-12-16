@@ -645,12 +645,8 @@ internal fun WidgetAccessCard(
         }
     }
     if (lockedSheet) {
-        androidx.compose.material3.Button(onClick = { onPro(rewardedAd != null) }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.pro_widget_open))
-        }
-        androidx.compose.material3.OutlinedButton(onClick = rewardClick, enabled = !showWhenLoaded, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.pro_widget_watch_ad))
-        }
+        dev.jsjh.timebox.feature.pro.ProPrimaryButton(stringResource(R.string.pro_widget_open), onClick = { onPro(rewardedAd != null) })
+        dev.jsjh.timebox.feature.pro.ProSecondaryButton(stringResource(R.string.pro_widget_watch_ad), onClick = rewardClick, enabled = !showWhenLoaded)
         return
     }
 
