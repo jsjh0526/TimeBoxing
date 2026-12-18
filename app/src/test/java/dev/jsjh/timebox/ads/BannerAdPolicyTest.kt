@@ -22,8 +22,7 @@ class BannerAdPolicyTest {
             val slot = checkNotNull(BannerAdSlot.from(tab))
             assertEquals(mapping, slot.placement to slot.adUnitId)
             assertEquals("ca-app-pub-3940256099942544/9214589741", slot.adUnitId)
-            assertEquals(6, slot.bottomGapDp)
-            assertEquals(if (tab == AppTab.TIMETABLE) 12 else 0, slot.topBufferDp)
+            assertEquals(2, slot.bottomGapDp)
         }
     }
 

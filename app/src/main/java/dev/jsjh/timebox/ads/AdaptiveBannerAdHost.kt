@@ -128,11 +128,7 @@ internal fun AdaptiveBannerAdHost(
             }) {
                 if (target != null && adSize != null) {
                 val reservedHeight = with(density) { adSize.getHeightInPixels(context).toDp() }.coerceAtLeast(50.dp)
-                    if (target.topBufferDp > 0) {
-                        Spacer(Modifier.fillMaxWidth().height(target.topBufferDp.dp).background(Color(0xFF121212)))
-                    }
                     Spacer(Modifier.fillMaxWidth().height(1.dp).background(navDivider))
-                    Spacer(Modifier.height(4.dp))
                     Box(Modifier.fillMaxWidth().height(reservedHeight)) {
                         if (renderedView != null) {
                             key(target, viewport, renderedView) {

@@ -6,15 +6,14 @@ import dev.jsjh.timebox.feature.root.AppTab
 
 internal enum class BannerAdSlot(
     val adUnitId: String,
-    val placement: String,
-    val topBufferDp: Int = 0
+    val placement: String
 ) {
     TODO(BuildConfig.ADMOB_TODO_BANNER_AD_UNIT_ID, TimeBoxAnalytics.PLACEMENT_TODO_BANNER),
-    TIMETABLE(BuildConfig.ADMOB_TIMETABLE_BANNER_AD_UNIT_ID, TimeBoxAnalytics.PLACEMENT_TIMETABLE_BANNER, topBufferDp = 12),
+    TIMETABLE(BuildConfig.ADMOB_TIMETABLE_BANNER_AD_UNIT_ID, TimeBoxAnalytics.PLACEMENT_TIMETABLE_BANNER),
     STATS(BuildConfig.ADMOB_STATS_BANNER_AD_UNIT_ID, TimeBoxAnalytics.PLACEMENT_STATS_BANNER),
     SETTINGS(BuildConfig.ADMOB_SETTINGS_BANNER_AD_UNIT_ID, TimeBoxAnalytics.PLACEMENT_SETTINGS_BANNER);
 
-    val bottomGapDp: Int get() = 6
+    val bottomGapDp: Int get() = 2
 
     companion object {
         fun from(tab: AppTab): BannerAdSlot? = when (tab) {
