@@ -13,7 +13,6 @@
     <string name="tab_timetable">Nguva</string>
     <string name="tab_settings">Zvirongwa</string>
     <string name="advertisement_label">Kushambadza</string>
-    <string name="opening_ad_close">Vhara</string>
 
     <string name="migration_title">Fambisa data yapfuura</string>
     <string name="migration_message">Fambisa data yemuno yakagadzirwa mumodhi yemueni kuakaundi yako yeGoogle?\n\nKutanga patsva kuchaisa data yecloud yakatochengetwa muakaundi yako.</string>

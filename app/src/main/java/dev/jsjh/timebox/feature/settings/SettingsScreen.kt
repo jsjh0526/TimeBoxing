@@ -237,8 +237,6 @@ fun SettingsScreen(
 
         if (!adsBlocked) item { WidgetAccessCard() }
 
-        if (!adsBlocked) item { SupportAdCard() }
-
         item {
             SectionCard(title = stringResource(R.string.settings_app), icon = { MaterialSettingsIcon(SettingsIcon.Display, Accent) }) {
                 SettingsMenuRow(
@@ -318,6 +316,8 @@ fun SettingsScreen(
                 SettingsMenuRow(stringResource(R.string.settings_feedback), stringResource(R.string.settings_feedback_subtitle), SettingsIcon.Feedback, showChevron = true, showDivider = false, onClick = { context.startEmailIntent(CONTACT_EMAIL, feedbackMailSubject) })
             }
         }
+
+        if (!adsBlocked) item { SupportAdCard() }
 
         item {
             SectionCard(title = stringResource(R.string.settings_about), icon = { MaterialSettingsIcon(SettingsIcon.Info, Accent) }) {

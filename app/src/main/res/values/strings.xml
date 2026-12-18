@@ -13,7 +13,6 @@
     <string name="tab_timetable">Time</string>
     <string name="tab_settings">Settings</string>
     <string name="advertisement_label">Advertisement</string>
-    <string name="opening_ad_close">Close</string>
 
     <string name="migration_title">Move previous data</string>
     <string name="migration_message">Move local data created in guest mode to your Google account?\n\nStarting fresh loads the cloud data already saved to your account.</string>

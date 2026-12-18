@@ -13,7 +13,6 @@
     <string name="tab_timetable">Horario</string>
     <string name="tab_settings">Ajustes</string>
     <string name="advertisement_label">Anuncio</string>
-    <string name="opening_ad_close">Cerrar</string>
 
     <string name="migration_title">Mover datos anteriores</string>
     <string name="migration_message">¿Quieres mover los datos locales creados en modo invitado a tu cuenta de Google?\n\nSi empiezas de cero, se cargarán los datos de la nube guardados en tu cuenta.</string>

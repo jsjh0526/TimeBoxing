@@ -13,7 +13,6 @@
     <string name="tab_timetable">Planning</string>
     <string name="tab_settings">Réglages</string>
     <string name="advertisement_label">Publicité</string>
-    <string name="opening_ad_close">Fermer</string>
 
     <string name="migration_title">Transférer les données précédentes</string>
     <string name="migration_message">Transférer vers votre compte Google les données locales créées en mode invité ?\n\nRecommencer à zéro chargera les données cloud déjà enregistrées dans votre compte.</string>

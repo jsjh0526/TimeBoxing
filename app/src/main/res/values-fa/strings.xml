@@ -13,7 +13,6 @@
     <string name="tab_timetable">زمان</string>
     <string name="tab_settings">تنظیمات</string>
     <string name="advertisement_label">تبلیغ</string>
-    <string name="opening_ad_close">بستن</string>
 
     <string name="migration_title">انتقال داده‌های قبلی</string>
     <string name="migration_message">داده‌های محلی ایجادشده در حالت مهمان به حساب Google شما منتقل شوند؟\n\nبا شروع تازه، داده‌های ابری که از قبل در حساب شما ذخیره شده‌اند بارگیری می‌شوند.</string>

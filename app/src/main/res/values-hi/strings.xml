@@ -13,7 +13,6 @@
     <string name="tab_timetable">समय</string>
     <string name="tab_settings">सेटिंग</string>
     <string name="advertisement_label">विज्ञापन</string>
-    <string name="opening_ad_close">बंद करें</string>
 
     <string name="migration_title">पुराना डेटा ले जाएँ</string>
     <string name="migration_message">क्या अतिथि मोड में बनाया गया स्थानीय डेटा अपने Google खाते में ले जाना चाहते हैं?\n\nनए सिरे से शुरू करने पर आपके खाते में पहले से सहेजा गया क्लाउड डेटा लोड होगा।</string>

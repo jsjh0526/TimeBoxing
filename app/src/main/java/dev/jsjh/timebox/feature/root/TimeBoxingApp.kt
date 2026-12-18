@@ -1,7 +1,6 @@
 package dev.jsjh.timebox.feature.root
 
 import android.widget.Toast
-import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,20 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.google.android.gms.ads.AdListener
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.OnPaidEventListener
-import dev.jsjh.timebox.BuildConfig
 import dev.jsjh.timebox.R
-import dev.jsjh.timebox.ads.AdsConsentManager
-import dev.jsjh.timebox.ads.OpeningNativeAdGate
-import dev.jsjh.timebox.ads.OpeningNativeAdPreloader
+import dev.jsjh.timebox.ads.AdaptiveBannerAdHost
 import dev.jsjh.timebox.analytics.TimeBoxAnalytics
 import dev.jsjh.timebox.auth.AuthRepository
 import dev.jsjh.timebox.auth.AuthState
@@ -233,23 +222,6 @@ fun TimeBoxingApp(
         ?.session
     val tutorialGateResolved = tutorialGateResolvedFor == tutorialOwnerKey
     val loginScreenVisible = authState is AuthState.SignedOut || authState is AuthState.Error
-    val canRequestAds = AdsConsentManager.canRequestAds && !adsBlocked
-
-    LaunchedEffect(authState, canRequestAds, tutorialGateResolved, tutorialSession) {
-        val authReady = authState is AuthState.Guest || authState is AuthState.LoggedIn
-        if (
-            authReady &&
-            tutorialGateResolved &&
-            tutorialSession == null &&
-            canRequestAds &&
-            OpeningNativeAdGate.canPreloadForCurrentLaunch()
-        ) {
-            OpeningNativeAdPreloader.preload(
-                context = context,
-                adUnitId = BuildConfig.ADMOB_OPENING_NATIVE_AD_UNIT_ID
-            )
-        }
-    }
 
     LaunchedEffect(loginScreenVisible) {
         if (loginScreenVisible) TimeBoxAnalytics.loginScreenViewed()
@@ -268,7 +240,6 @@ fun TimeBoxingApp(
     var announcementDisplayCount by rememberSaveable(currentAnnouncement.id) { mutableStateOf(0) }
     val proOrAnnouncementBlocking = proFlow.blocking || showAppAnnouncement
     LaunchedEffect(proOrAnnouncementBlocking) { onProFlowBlockingChanged(proOrAnnouncementBlocking) }
-    val openingAdAllowedForLaunch = remember { !AppAnnouncementStore.shouldShow(context, currentAnnouncement) }
     var blockingUi by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
@@ -311,12 +282,9 @@ fun TimeBoxingApp(
             !adsBlocked &&
             !showAppAnnouncement &&
             widgetLaunchRequest == null &&
-            lifecycleState == Lifecycle.State.RESUMED &&
-            !OpeningNativeAdGate.isOverlayActive()
+            lifecycleState == Lifecycle.State.RESUMED
         ) {
             AppAnnouncementStore.markShownIfEligible(context, currentAnnouncement)?.let { count ->
-                OpeningNativeAdGate.disableForCurrentLaunch()
-                OpeningNativeAdPreloader.clear()
                 announcementDisplayCount = count
                 TimeBoxAnalytics.announcementShown(currentAnnouncement.id)
                 visibleAnnouncementId = currentAnnouncement.id
@@ -344,7 +312,6 @@ fun TimeBoxingApp(
             tutorialSession = tutorialSession,
             tutorialGateResolved = tutorialGateResolved,
             autoTutorialAllowed = true,
-            allowOpeningAd = openingAdAllowedForLaunch && !showAppAnnouncement && !proFlow.blocking,
             adsBlocked = adsBlocked,
             proEntitlement = entitlement,
             onOpenPro = { proFlow.openPro(PRO_SETTINGS_ENTRY, false) },
@@ -433,7 +400,6 @@ fun TimeBoxingApp(
                 tutorialSession = tutorialSession,
                 tutorialGateResolved = tutorialGateResolved,
                 autoTutorialAllowed = !showMigrationDialog && !migrationDecisionPending && !migrationInProgress,
-                allowOpeningAd = openingAdAllowedForLaunch && !showAppAnnouncement && !proFlow.blocking,
                 adsBlocked = adsBlocked,
                 proEntitlement = entitlement,
                 onOpenPro = { proFlow.openPro(PRO_SETTINGS_ENTRY, true) },
@@ -498,7 +464,6 @@ private fun MainApp(
     tutorialSession: TutorialSession?,
     tutorialGateResolved: Boolean,
     autoTutorialAllowed: Boolean,
-    allowOpeningAd: Boolean,
     adsBlocked: Boolean,
     proEntitlement: ProEntitlement,
     onOpenPro: () -> Unit,
@@ -826,59 +791,25 @@ private fun MainApp(
         }
     }
 
-    var todoBannerRequested by remember { mutableStateOf(appState.currentTab == AppTab.TODO) }
-    var statsBannerRequested by remember { mutableStateOf(false) }
-    LaunchedEffect(appState.currentTab, tutorialSession) {
-        if (tutorialSession == null) {
-            when (appState.currentTab) {
-                AppTab.TODO -> todoBannerRequested = true
-                AppTab.STATS -> statsBannerRequested = true
-                else -> Unit
-            }
-        }
-    }
-    val todoBannerAdView = if (todoBannerRequested && !adsBlocked) {
-        rememberBannerAdView(
-            adUnitId = BuildConfig.ADMOB_TODO_BANNER_AD_UNIT_ID,
-            placement = TimeBoxAnalytics.PLACEMENT_TODO_BANNER
-        )
-    } else {
-        null
-    }
-    val settingsBannerAdView = if (!adsBlocked) rememberBannerAdView(
-        adUnitId = BuildConfig.ADMOB_SETTINGS_BANNER_AD_UNIT_ID,
-        placement = TimeBoxAnalytics.PLACEMENT_SETTINGS_BANNER
-    ) else null
-    val statsBannerAdView = if (statsBannerRequested && !adsBlocked) {
-        rememberBannerAdView(
-            adUnitId = BuildConfig.ADMOB_SETTINGS_BANNER_AD_UNIT_ID,
-            placement = TimeBoxAnalytics.PLACEMENT_STATS_BANNER
-        )
-    } else {
-        null
-    }
+    var currentBannerChromeHeight by remember(userId) { mutableStateOf(0.dp) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
-                Column(modifier = Modifier.fillMaxWidth().background(NavBackground)) {
-                    val visibleBanner = if (tutorialSession == null) {
-                        when (appState.currentTab) {
-                            AppTab.TODO -> todoBannerAdView
-                            AppTab.STATS -> statsBannerAdView
-                            AppTab.SETTINGS -> settingsBannerAdView
-                            else -> null
-                        }
-                    } else {
-                        null
-                    }
-                    if (visibleBanner != null) {
-                        BannerAdBar(visibleBanner)
-                    }
+                AdaptiveBannerAdHost(
+                    ownerKey = userId,
+                    currentTab = appState.currentTab,
+                    adsBlocked = adsBlocked,
+                    tutorialActive = tutorialSession != null,
+                    navBackground = NavBackground,
+                    navDivider = NavDivider,
+                    onBannerHeightChanged = { currentBannerChromeHeight = it }
+                ) { hasBanner ->
                     AppBottomBar(
                         currentTab = appState.currentTab,
                         tabs = visibleTabs,
+                        showTopDivider = !hasBanner,
                         onTabSelected = { tab ->
                             if (tab == AppTab.TIMETABLE) appState.openTimetable(appToday) else appState.selectTab(tab)
                         }
@@ -1007,15 +938,11 @@ private fun MainApp(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 92.dp),
+                .padding(start = 20.dp, end = 20.dp, bottom = 92.dp + currentBannerChromeHeight),
             enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
             exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 })
         ) {
             Big3LimitNotice()
-        }
-
-        if (!adsBlocked && allowOpeningAd && tutorialGateResolved && tutorialSession == null) {
-            OpeningNativeAdOverlay()
         }
 
         if (tutorialSession != null) {
@@ -1103,104 +1030,6 @@ private fun Big3LimitNotice() {
     }
 }
 
-@Composable
-private fun rememberBannerAdView(
-    adUnitId: String,
-    placement: String
-): AdView? {
-    val context = LocalContext.current
-    val canRequestAds = AdsConsentManager.canRequestAds
-    if (adUnitId.isBlank()) return null
-
-    val adView = remember(adUnitId, placement) {
-        AdView(context).apply {
-            setAdSize(AdSize.BANNER)
-            this.adUnitId = adUnitId
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            adListener = object : AdListener() {
-                override fun onAdLoaded() {
-                    TimeBoxAnalytics.adLoadResult(placement, loaded = true)
-                }
-
-                override fun onAdImpression() {
-                    TimeBoxAnalytics.adImpressionRecorded(
-                        placement = placement,
-                        adFormat = "banner"
-                    )
-                }
-
-                override fun onAdClicked() {
-                    TimeBoxAnalytics.adClicked(
-                        placement = placement,
-                        adFormat = "banner"
-                    )
-                }
-
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    TimeBoxAnalytics.adLoadResult(
-                        placement = placement,
-                        loaded = false,
-                        errorCode = error.code
-                    )
-                }
-            }
-            onPaidEventListener = OnPaidEventListener { adValue ->
-                TimeBoxAnalytics.adRevenuePaid(
-                    placement = placement,
-                    adFormat = "banner",
-                    valueMicros = adValue.valueMicros,
-                    currencyCode = adValue.currencyCode,
-                    precisionType = adValue.precisionType
-                )
-            }
-        }
-    }
-
-    LaunchedEffect(canRequestAds, adView) {
-        if (canRequestAds) {
-            adView.loadAd(AdRequest.Builder().build())
-        }
-    }
-
-    DisposableEffect(adView) {
-        onDispose { adView.destroy() }
-    }
-
-    return if (canRequestAds) adView else null
-}
-
-@Composable
-private fun BannerAdBar(adView: AdView) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(NavBackground)
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(NavDivider))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            key(adView) {
-                AndroidView(
-                    factory = {
-                        (adView.parent as? ViewGroup)?.removeView(adView)
-                        adView
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                )
-            }
-        }
-    }
-}
-
 private fun currentAppLanguage(context: android.content.Context): String =
     AppLanguage.appliedLanguageCode(context)
 
@@ -1258,7 +1087,8 @@ internal fun AppBottomBar(
     currentTab: AppTab,
     onTabSelected: (AppTab) -> Unit,
     tutorialTargetRegistry: TutorialTargetRegistry? = null,
-    tabs: List<AppTab> = AppTab.entries
+    tabs: List<AppTab> = AppTab.entries,
+    showTopDivider: Boolean = true
 ) {
     Box(modifier = Modifier.fillMaxWidth().background(NavBackground)) {
         Box(modifier = Modifier.fillMaxWidth().background(NavBackground).navigationBarsPadding()) {
@@ -1282,7 +1112,9 @@ internal fun AppBottomBar(
                     )
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(NavDivider).align(Alignment.TopCenter))
+            if (showTopDivider) {
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(NavDivider).align(Alignment.TopCenter))
+            }
         }
     }
 }

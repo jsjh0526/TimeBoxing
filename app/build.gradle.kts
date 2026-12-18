@@ -19,6 +19,48 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(keystorePropertiesFile.inputStream())
 }
 
+val testBannerAdUnitId = "ca-app-pub-3940256099942544/9214589741"
+val releaseAdMobIds = mapOf(
+    "ADMOB_SETTINGS_BANNER_AD_UNIT_ID" to "ca-app-pub-8399175755552427/7520562638",
+    "ADMOB_TODO_BANNER_AD_UNIT_ID" to "ca-app-pub-8399175755552427/9294998409",
+    "ADMOB_TIMETABLE_BANNER_AD_UNIT_ID" to "ca-app-pub-8399175755552427/6059652949",
+    "ADMOB_STATS_BANNER_AD_UNIT_ID" to "ca-app-pub-8399175755552427/3433489608",
+    "ADMOB_SUPPORT_REWARDED_AD_UNIT_ID" to "ca-app-pub-8399175755552427/9139665010",
+    "ADMOB_WIDGET_REWARDED_AD_UNIT_ID" to "ca-app-pub-8399175755552427/1436917315"
+)
+
+val verifyReleaseAdMobIds by tasks.registering {
+    group = "verification"
+    description = "Checks that release uses distinct production banners and no missing or test ad units."
+    inputs.properties(releaseAdMobIds)
+    doLast {
+        val missing = releaseAdMobIds.filterValues { it.isBlank() }.keys
+        val testIds = releaseAdMobIds.filterValues { "ca-app-pub-3940256099942544" in it }.keys
+        val duplicateBanners = releaseAdMobIds.entries
+            .filter { it.key.endsWith("_BANNER_AD_UNIT_ID") && it.value.isNotBlank() }
+            .groupBy { it.value.trim() }.values.filter { it.size > 1 }
+        if (missing.isNotEmpty() || testIds.isNotEmpty() || duplicateBanners.isNotEmpty()) {
+            throw GradleException(buildString {
+                append("Invalid release AdMob IDs.")
+                if (missing.isNotEmpty()) append(" Missing: ${missing.joinToString()}.")
+                if (testIds.isNotEmpty()) append(" Test IDs: ${testIds.joinToString()}.")
+                duplicateBanners.forEach { append(" Duplicate banner: ${it.joinToString { entry -> entry.key }}.") }
+            })
+        }
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
+    dependsOn(verifyReleaseAdMobIds)
+}
+
+// Run the guard before packaging prerequisites, without pulling it into lint.
+tasks.matching {
+    it.name in listOf("preReleaseBuild", "packageRelease", "packageReleaseBundle", "signReleaseBundle")
+}.configureEach {
+    mustRunAfter(verifyReleaseAdMobIds)
+}
+
 android {
     namespace = "dev.jsjh.timebox"
     compileSdk {
@@ -36,11 +78,11 @@ android {
         versionName = "1.4.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
-        buildConfigField("String", "ADMOB_SETTINGS_BANNER_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
-        buildConfigField("String", "ADMOB_TODO_BANNER_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
+        releaseAdMobIds.keys.filter { it.endsWith("_BANNER_AD_UNIT_ID") }.forEach {
+            buildConfigField("String", it, "\"$testBannerAdUnitId\"")
+        }
         buildConfigField("String", "ADMOB_SUPPORT_REWARDED_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
         buildConfigField("String", "ADMOB_WIDGET_REWARDED_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
-        buildConfigField("String", "ADMOB_OPENING_NATIVE_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/2247696110\"")
     }
 
     signingConfigs {
@@ -57,21 +99,14 @@ android {
     buildTypes {
         debug {
             manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
-            buildConfigField("String", "ADMOB_SETTINGS_BANNER_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
-            buildConfigField("String", "ADMOB_TODO_BANNER_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
             buildConfigField("String", "ADMOB_SUPPORT_REWARDED_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
             buildConfigField("String", "ADMOB_WIDGET_REWARDED_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
-            buildConfigField("String", "ADMOB_OPENING_NATIVE_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/2247696110\"")
         }
         release {
             isMinifyEnabled = true
             signingConfig = signingConfigs.getByName("release")
             manifestPlaceholders["admobAppId"] = "ca-app-pub-8399175755552427~4280120387"
-            buildConfigField("String", "ADMOB_SETTINGS_BANNER_AD_UNIT_ID", "\"ca-app-pub-8399175755552427/7520562638\"")
-            buildConfigField("String", "ADMOB_TODO_BANNER_AD_UNIT_ID", "\"ca-app-pub-8399175755552427/7520562638\"")
-            buildConfigField("String", "ADMOB_SUPPORT_REWARDED_AD_UNIT_ID", "\"ca-app-pub-8399175755552427/9139665010\"")
-            buildConfigField("String", "ADMOB_WIDGET_REWARDED_AD_UNIT_ID", "\"ca-app-pub-8399175755552427/1436917315\"")
-            buildConfigField("String", "ADMOB_OPENING_NATIVE_AD_UNIT_ID", "\"ca-app-pub-8399175755552427/9478078921\"")
+            releaseAdMobIds.forEach { (field, id) -> buildConfigField("String", field, "\"$id\"") }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

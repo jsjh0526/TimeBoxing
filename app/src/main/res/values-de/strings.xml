@@ -13,7 +13,6 @@
     <string name="tab_timetable">Zeitplan</string>
     <string name="tab_settings">Einstellungen</string>
     <string name="advertisement_label">Anzeige</string>
-    <string name="opening_ad_close">Schließen</string>
 
     <string name="migration_title">Bisherige Daten übernehmen</string>
     <string name="migration_message">Möchtest du die im Gastmodus erstellten lokalen Daten in dein Google-Konto übernehmen?\n\nWenn du neu beginnst, werden die bereits in deinem Konto gespeicherten Cloud-Daten geladen.</string>

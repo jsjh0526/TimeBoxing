@@ -13,7 +13,6 @@
     <string name="tab_timetable">시간표</string>
     <string name="tab_settings">설정</string>
     <string name="advertisement_label">광고</string>
-    <string name="opening_ad_close">닫기</string>
 
     <string name="migration_title">이전 데이터 이동</string>
     <string name="migration_message">게스트 모드에서 작성한 로컬 데이터를\nGoogle 계정으로 옮길까요?\n\n새로 시작하면 계정에 저장된\n클라우드 데이터를 불러옵니다.</string>

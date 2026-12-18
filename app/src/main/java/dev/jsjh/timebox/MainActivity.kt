@@ -27,8 +27,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import dev.jsjh.timebox.ads.AdsConsentManager
-import dev.jsjh.timebox.ads.OpeningNativeAdGate
-import dev.jsjh.timebox.ads.OpeningNativeAdPreloader
 import dev.jsjh.timebox.analytics.TimeBoxAnalytics
 import dev.jsjh.timebox.auth.initSupabase
 import dev.jsjh.timebox.billing.ProBillingManager
@@ -38,7 +36,6 @@ import dev.jsjh.timebox.diagnostics.StartupTrace
 import dev.jsjh.timebox.diagnostics.traceStep
 import dev.jsjh.timebox.feature.root.TimeBoxingApp
 import dev.jsjh.timebox.feature.root.AppAnnouncementStore
-import dev.jsjh.timebox.feature.root.CurrentAppAnnouncement
 import dev.jsjh.timebox.feature.settings.AppLanguage
 import dev.jsjh.timebox.feature.settings.AppSettingsStore
 import dev.jsjh.timebox.notification.ReminderReceiver
@@ -72,8 +69,6 @@ class MainActivity : ComponentActivity() {
     private var adsAllowed = false
     private var proFlowBlocking = false
     private var widgetLaunchRequest by mutableStateOf<WidgetLaunchRequest?>(null)
-    private var launchedFromWidget = false
-    private var appAnnouncementEligible = false
     private var appUpdateCheckNeeded = false
     private var appUpdateInfoRequestInFlight = false
     private var normalUpdatePromptAttempted = false
@@ -111,19 +106,9 @@ class MainActivity : ComponentActivity() {
         TimeBoxAnalytics.initialize(this)
         recordNotificationOpen(intent)
         widgetLaunchRequest = WidgetLaunchRequest.from(intent)
-        launchedFromWidget = widgetLaunchRequest != null
         traceWidgetEntry("create")
         if (savedInstanceState == null) AppAnnouncementStore.beginLaunch()
-        appAnnouncementEligible = AppAnnouncementStore.shouldShow(
-            this,
-            CurrentAppAnnouncement.value
-        )
         if (savedInstanceState == null) {
-            OpeningNativeAdGate.recordLaunch(
-                this,
-                fromWidget = widgetLaunchRequest != null ||
-                    appAnnouncementEligible
-            )
             InAppReviewPrompter.recordLaunch(this)
         }
         ReminderScheduler.createChannels(this)
@@ -164,10 +149,6 @@ class MainActivity : ComponentActivity() {
                             },
                             onLoginScreenVisible = { visible ->
                                 loginScreenVisible = visible
-                                if (visible) {
-                                    OpeningNativeAdGate.disableForCurrentLaunch()
-                                    OpeningNativeAdPreloader.clear()
-                                }
                                 updateSystemBarsVisibility()
                             },
                             initialShowSystemNavigationBar = showSystemNavigationBar,
@@ -214,7 +195,6 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         recordNotificationOpen(intent)
         widgetLaunchRequest = WidgetLaunchRequest.from(intent)
-        launchedFromWidget = widgetLaunchRequest != null
         traceWidgetEntry("new_intent")
     }
 
@@ -286,7 +266,7 @@ class MainActivity : ComponentActivity() {
                 return@postDelayed
             }
 
-            if (OpeningNativeAdGate.isOverlayActive() || AdsConsentManager.isConsentFlowActive(this)) {
+            if (AdsConsentManager.isConsentFlowActive(this)) {
                 scheduleExternalFlowCheck()
                 return@postDelayed
             }
@@ -349,14 +329,14 @@ class MainActivity : ComponentActivity() {
         if (appUpdateInfoRequestInFlight || appUpdateFlowInProgress || pendingImmediateUpdateInfo != null) return
         if (!isWindowReadyForExternalFlow()) return
 
-        if (OpeningNativeAdGate.isOverlayActive() || AdsConsentManager.isConsentFlowActive(this)) {
+        if (AdsConsentManager.isConsentFlowActive(this)) {
             scheduleExternalFlowCheck()
             return
         }
 
         pendingReviewAchievement = null
         InAppReviewPrompter.requestIfEligible(this, achievement) {
-            !syncFailedThisSession && !loginScreenVisible && !proFlowBlocking && !OpeningNativeAdGate.isOverlayActive() &&
+            !syncFailedThisSession && !loginScreenVisible && !proFlowBlocking &&
                 !AdsConsentManager.isConsentFlowActive(this) && !appUpdateCheckNeeded &&
                 !appUpdateInfoRequestInFlight && !appUpdateFlowInProgress && pendingImmediateUpdateInfo == null
         }
@@ -395,10 +375,6 @@ class MainActivity : ComponentActivity() {
         adsAllowed = allowed
         if (!allowed) {
             AdsConsentManager.cancelPendingConsent(this)
-            if (ProEntitlementStore.isEffectivePro(this)) {
-                OpeningNativeAdGate.disableForCurrentLaunch()
-                OpeningNativeAdPreloader.clear()
-            }
             return
         }
         startupTrace.traceStep("ads.request_consent") {

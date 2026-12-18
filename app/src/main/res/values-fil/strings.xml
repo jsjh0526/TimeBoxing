@@ -13,7 +13,6 @@
     <string name="tab_timetable">Oras</string>
     <string name="tab_settings">Mga Setting</string>
     <string name="advertisement_label">Advertisement</string>
-    <string name="opening_ad_close">Isara</string>
 
     <string name="migration_title">Ilipat ang dating data</string>
     <string name="migration_message">Ililipat ba ang lokal na data na ginawa sa guest mode papunta sa iyong Google account?\n\nKapag nagsimulang muli, ilo-load ang cloud data na naka-save na sa iyong account.</string>

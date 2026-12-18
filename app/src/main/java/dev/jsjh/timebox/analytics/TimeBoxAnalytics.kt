@@ -8,9 +8,9 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 object TimeBoxAnalytics {
-    const val PLACEMENT_OPENING = "opening"
     const val PLACEMENT_SETTINGS_BANNER = "settings_banner"
     const val PLACEMENT_TODO_BANNER = "todo_banner"
+    const val PLACEMENT_TIMETABLE_BANNER = "timetable_banner"
     const val PLACEMENT_STATS_BANNER = "stats_banner"
     const val PLACEMENT_SUPPORT_REWARDED = "support_rewarded"
     const val PLACEMENT_WIDGET_REWARDED = "widget_rewarded"
@@ -207,16 +207,6 @@ object TimeBoxAnalytics {
         FirebaseAnalytics.Param.CURRENCY to currencyCode,
         "precision_type" to precisionType.toLong()
     )
-
-    fun openingAdRequested() = log("opening_ad_requested")
-
-    fun openingAdWindowOpened() = log("opening_ad_window_opened")
-
-    fun openingAdShown() = log("opening_ad_shown")
-
-    fun openingAdTimedOut() = log("opening_ad_timed_out")
-
-    fun openingAdDismissed(source: String) = log("opening_ad_dismissed", "source" to source)
 
     fun rewardedAdShown(placement: String) = log("rewarded_ad_shown", "placement" to placement)
 
